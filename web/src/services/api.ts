@@ -24,6 +24,7 @@ export class SyncthingApi {
     }
     let status: number
     let text: string
+    let usingDevProxy = false
     try {
       if (isTauri) {
         const response = await invoke<{ status: number; body: string }>('syncthing_request', {
@@ -33,8 +34,8 @@ export class SyncthingApi {
         text = response.body
       } else {
         const target = import.meta.env.SYNCTHING_URL
-        const base = import.meta.env.DEV && target && normalizeUrl(target) === this.connection.url
-          ? '/syncthing-api' : this.connection.url
+        usingDevProxy = import.meta.env.DEV && !!target && normalizeUrl(target) === this.connection.url
+        const base = usingDevProxy ? '/syncthing-api' : this.connection.url
         const response = await fetch(base + path, {
           method,
           headers: { 'X-API-Key': this.connection.apiKey, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
@@ -49,6 +50,9 @@ export class SyncthingApi {
       }
     } catch {
       throw new ApiError('无法连接 Syncthing。请检查服务地址、服务是否启动及 HTTPS 证书；浏览器开发预览请检查代理配置。')
+    }
+    if (usingDevProxy && status === 502) {
+      throw new ApiError(`开发预览无法连接 Syncthing（502）。请先启动 Syncthing，再确认 ${this.connection.url} 能打开管理界面。`, status)
     }
     if (status < 200 || status >= 300) {
       const detail = text.replaceAll(this.connection.apiKey, '[REDACTED]').slice(0, 240)

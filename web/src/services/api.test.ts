@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { normalizeUrl, saveConnection, loadConnection, forgetConnection } from './connection'
 import { SyncthingApi } from './api'
 
-afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear() })
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); localStorage.clear(); sessionStorage.clear() })
 
 describe('Syncthing connection', () => {
   it('validates addresses and preserves reverse proxy paths', () => {
@@ -27,6 +27,22 @@ describe('Syncthing connection', () => {
 })
 
 describe('Syncthing HTTP client', () => {
+  it('explains a 502 from the development proxy without mistaking it for failed authentication', async () => {
+    const url = 'http://127.0.0.1:8384'
+    vi.stubEnv('DEV', true)
+    vi.stubEnv('SYNCTHING_URL', url)
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response(null, { status: 502 }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    vi.stubGlobal('fetch', fetcher)
+    const api = new SyncthingApi({ url, apiKey: 'wrong-acceptance-key' })
+
+    await expect(api.get('/rest/system/status')).rejects.toMatchObject({
+      status: 502, message: expect.stringContaining(`请先启动 Syncthing，再确认 ${url} 能打开管理界面`),
+    })
+    expect(fetcher).toHaveBeenCalledWith('/syncthing-api/rest/system/status', expect.anything())
+    await expect(api.get('/rest/system/status')).rejects.toMatchObject({ status: 403, message: '认证失败，请检查 API Key 是否正确' })
+  })
+
   it('encodes JSON bodies, authenticates, handles empty responses and refuses redirects', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response('', { status: 200 }))
     vi.stubGlobal('fetch', fetcher)
