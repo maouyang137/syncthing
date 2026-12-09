@@ -1,0 +1,204 @@
+[
+  {
+    "id": "01",
+    "title": "同步概览",
+    "file": "01-overview.png",
+    "prompt_file": "prompts/01-overview.txt",
+    "group": "核心页面",
+    "focus": "一眼看清正在同步、已经完成和主动暂停的文件夹。",
+    "notes": [
+      "卡片承接参考图的深色立体文件夹，操作改为扫描、暂停和恢复。",
+      "本机统计和传输速率合并成一条摘要，避免大面积数据卡片。",
+      "本机与远程设备状态分别呈现，底部提供设备入口。"
+    ],
+    "module": "LocalPage / FolderList / SelfDeviceCard",
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "id": "02",
+    "title": "文件夹详情",
+    "file": "02-folder-details.png",
+    "prompt_file": "prompts/02-folder-details.txt",
+    "group": "核心页面",
+    "focus": "把路径、方向、共享范围与同步状态放在同一处。",
+    "notes": [
+      "路径和文件夹 ID 可读、可复制。",
+      "扫描、暂停、编辑保持明确的操作层级。",
+      "文件清单与历史版本保留原生管理界面入口。"
+    ],
+    "module": "FolderInsideView / FolderDrawer",
+    "prompt_lines": [
+      "Page: Folder details. Keep the master's common shell, select sidebar shortcut \"文档\" and retain \"本机\" as its parent navigation. Replace the overview content completely.",
+      "Under the service row, a small breadcrumb \"本机 / 文档\". Header with a compact charcoal folder illustration, large title \"文档\", a green check badge \"已同步\", subtitle \"发送与接收 · 共享给 2 台设备\". At the right, bordered buttons \"重新扫描\", \"暂停\", and a green button \"编辑文件夹\".",
+      "Underline tabs \"概览\", \"共享设备\", \"忽略规则\" with \"概览\" active. Use a balanced two-column content arrangement: wider folder information section on the left and a narrower shared-devices section on the right, with subtle borders and no nested card clutter.",
+      "Left heading \"文件夹信息\" with aligned label/value rows: \"本地路径\" / \"D:/Sync/Documents\" with copy icon; \"文件夹 ID\" / \"documents\"; \"同步方向\" / \"发送与接收\"; \"本地文件\" / \"8,246 个文件 · 12.8 GB\"; \"最近扫描\" / \"今天 14:30\"; \"文件监视\" / \"已启用\"; \"重新扫描间隔\" / \"1 小时\". Keep values readable and line lengths controlled.",
+      "Right heading \"共享设备\" and exactly two rows: thin NAS icon \"家庭 NAS\", green \"在线\", \"已同步\"; desktop icon \"家中台式机\", green \"在线\", \"已同步\". Under the rows a text button \"管理共享\". A small second section \"版本控制\" with value \"未启用\" and an unobtrusive \"编辑\" link.",
+      "At the bottom of the main content show one generous but quiet pale-gray information area: a small outline file icon, heading \"文件清单与历史版本\", sentence \"请在原生管理界面中查看。\" and one bordered \"打开原生界面\" button. Do not draw a fabricated file list, fake document thumbnails, file download actions, or history-restore controls. Preserve whitespace below the content."
+    ],
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "id": "03",
+    "title": "添加文件夹",
+    "file": "03-add-folder.png",
+    "prompt_file": "prompts/03-add-folder.txt",
+    "group": "表单流程",
+    "focus": "分步处理本地路径、共享设备和版本控制。",
+    "notes": [
+      "保留基本、共享、文件版本控制三个步骤。",
+      "主要信息先展示，高级扫描配置折叠。",
+      "本机目录选择与明确的下一步操作相邻。"
+    ],
+    "module": "FolderFormDialog",
+    "prompt_lines": [
+      "Page: Add folder workflow, first step. Keep the master's shell and \"本机\" selected. Main content is a large inset form page, not an overlay that obscures the app. This redesign adapts the current three-step folder dialog into a spacious task-focused form while preserving its capabilities.",
+      "Small back breadcrumb \"返回同步概览\" above title \"添加文件夹\" and short subtitle \"选择要同步的本地文件夹\". At the top right a subtle text button \"取消\". Below a horizontal three-step strip: active green \"1 基本\", neutral \"2 共享\", neutral \"3 文件版本控制\"; generous space between steps and a fine baseline.",
+      "The body is a form about 680 px wide plus a restrained helper column about 230 px wide. Avoid placing every field into a separate card. Section \"基本信息\". Two aligned fields in one row: \"文件夹名称\" with value \"设计素材\" and \"文件夹 ID\" with value \"design-assets\". Below the ID small help \"共享设备使用相同的 ID\". Full-width field \"本地路径\" value \"D:/Sync/Design\" with a compact bordered \"选择文件夹\" button on the same line.",
+      "Next section \"同步方式\" with a full-width select \"发送与接收\" and short help \"同步本机与共享设备上的更改\". Then a checkbox row \"监视文件更改\" checked. A collapsed disclosure row \"高级扫描设置\" with a chevron; do not expand dozens of advanced fields.",
+      "Helper column heading \"接下来\" with two short numbered lines \"选择共享设备\" and \"设置文件版本控制\", followed by a small charcoal folder illustration and short note \"文件保留在你选择的设备上\". Use quiet secondary text and minimal containment.",
+      "At the bottom, a thin dividing line and footer with a bordered \"取消\" button, small text \"第 1 步，共 3 步\", and a green \"下一步：选择共享设备\" button. The folder is not yet saved; do not display a success message or a save button at this step. All form fields and footer fit on the screen."
+    ],
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "id": "04",
+    "title": "远程设备",
+    "file": "04-devices.png",
+    "prompt_file": "prompts/04-devices.txt",
+    "group": "核心页面",
+    "focus": "用设备列表区分在线、离线和各自共享的文件夹。",
+    "notes": [
+      "设备列表使用可扫描的横向信息行。",
+      "添加设备与显示本机 ID 形成配对操作。",
+      "离线设备显示最近连接时间，不提供强制上线。"
+    ],
+    "module": "DevicesPage / DevicesList",
+    "prompt_lines": [
+      "Page: Remote-device list. Preserve master shell, select \"远程设备\" and do not retain the overview folder-card grid.",
+      "Heading \"远程设备\" and subtitle \"管理与你共享文件夹的设备\". At right bordered \"显示本机 ID\" button and green \"添加设备\" button. Under the header, one compact text summary \"3 台设备 · 2 台在线 · 1 台离线\" rather than giant metric tiles.",
+      "Filter underline tabs \"全部 3\", \"在线 2\", \"离线 1\" with first active. Search field \"搜索设备名称或 ID\" and a small filter icon aligned to the right. Below a spacious white table/list with a subtle top and bottom rule. Column labels \"设备\", \"连接状态\", \"共享文件夹\", \"传输速率\", and an unlabeled small actions column.",
+      "Three tall aligned rows. Row 1 has a small soft-charcoal NAS illustration, bold \"家庭 NAS\", secondary shortened example ID \"NAS7Q2A…\"; green \"在线\" and \"TCP · 局域网\"; three small folder-name chips \"文档\", \"照片\", \"项目归档\"; \"↓ 6.8 MB/s\" and \"↑ 2.1 MB/s\"; pause icon and ellipsis. Row 2 has desktop illustration, \"家中台式机\", secondary \"DESK4B8…\"; green \"在线\" and \"QUIC · 局域网\"; shared \"文档\"; \"空闲\"; pause icon and ellipsis. Row 3 has phone illustration, \"手机\", secondary \"PHONE3C…\"; gray \"离线\" and \"上次连接 今天 12:18\"; shared \"照片\"; transfer \"—\"; ellipsis only.",
+      "Below the list a small light-neutral horizontal onboarding note with an outline sync icon, heading \"连接新设备\", sentence \"双方添加彼此的设备 ID 后，才能建立连接。\" and text link \"查看连接帮助\". Keep generous whitespace below. No people avatars, fake force-online button, device map, decorative network graph, account roles, cloud usage or data charts."
+    ],
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "id": "05",
+    "title": "设备详情",
+    "file": "05-device-details.png",
+    "prompt_file": "prompts/05-device-details.txt",
+    "group": "核心页面",
+    "focus": "从设备出发查看连接信息与共享文件夹的同步进度。",
+    "notes": [
+      "连接信息与共享列表分层，避免字段堆叠。",
+      "设备 ID 采用缩写展示，并提供完整 ID 入口。",
+      "暂停设备与暂停单个文件夹在视觉上区分。"
+    ],
+    "module": "DeviceInside",
+    "prompt_lines": [
+      "Page: Detail of remote peer \"家庭 NAS\". Preserve master shell with \"远程设备\" selected. A small breadcrumb \"远程设备 / 家庭 NAS\" precedes a header with a compact charcoal NAS illustration, title \"家庭 NAS\", green \"在线\" badge, secondary \"NAS7Q2A…\" and small text action \"显示完整 ID\". At right a bordered \"暂停设备\" button and green \"编辑设备\" button.",
+      "Underline tabs \"共享文件夹\", \"连接信息\" with first selected. Directly beneath place one modest horizontal connection summary band: \"TCP · 局域网\", \"192.168.1.10:22000\", \"接收 6.8 MB/s\", \"发送 2.1 MB/s\". Use fine separators, small type, no giant KPIs.",
+      "Main heading \"共享文件夹\" with small \"3 个文件夹\" and right-aligned bordered \"管理共享\". Show a clear three-row list with columns \"文件夹\", \"同步状态\", \"本地大小\", and an arrow at each row's far right. Row 1 small charcoal folder icon, \"文档\", secondary \"documents\", green check \"已同步\", \"12.8 GB\". Row 2 folder icon \"照片\", secondary \"photos\", green sync \"同步中 68%\" with a slender meaningful 68% progress line, \"86.4 GB\". Row 3 folder icon \"项目归档\", secondary \"archive\", neutral pause \"已暂停\", \"219.4 GB\".",
+      "A lower small section \"设备配置\" with two aligned read-only rows: \"地址\" / \"dynamic\" and \"压缩\" / \"仅元数据\", followed by an unobtrusive \"编辑配置\" link. Keep the majority of the lower-right area quiet. Do not add hardware utilization graphs, storage quotas, remote file-explorer controls, OS-specific settings, a fake working QR code or new device operations."
+    ],
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "id": "06",
+    "title": "设置",
+    "file": "06-settings.png",
+    "prompt_file": "prompts/06-settings.txt",
+    "group": "表单流程",
+    "focus": "设置先进入草稿，保存后才写入服务。",
+    "notes": [
+      "通用、连接、默认配置分为清晰分类。",
+      "API 密钥保持遮罩，轮换交由原生界面。",
+      "底部固定展示未保存状态、放弃与保存操作。"
+    ],
+    "module": "SettingsPage / GeneralPane",
+    "prompt_lines": [
+      "Page: Settings with the general category active and one unsaved draft. Keep master's common shell, sidebar bottom item \"设置\" selected; no workspace main item selected. Main title \"设置\", subtitle \"管理当前 Syncthing 服务的配置\".",
+      "Below heading use a horizontal underline category bar \"通用\", \"连接\", \"默认配置\", \"高级\" with \"通用\" active. Avoid a third vertical sidebar. Show a full-width form with a left label column and a right controls column, using soft dividing lines between groups instead of stacked small cards.",
+      "Section \"本机\". Row \"设备名\" with a text input value \"工作笔记本\". Row \"最小主盘空闲空间\" with numeric input \"1\" and unit dropdown \"GB\"; help \"低于此值暂停拉取\".",
+      "Section \"隐私与访问\". Row \"匿名使用报告\" with toggle off and short help \"不包含文件名与设备 ID\". Row \"API 密钥\" with read-only masked value \"••••••••••••••••••••\" and text link \"在原生界面中管理\". Do not show a working regenerate-key button; do not reveal actual secrets.",
+      "Section \"新建项目的默认值\". One row \"默认配置\" with bordered buttons \"文件夹默认值\" and \"设备默认值\"; help \"仅影响之后新建的项目\". A small quiet section link \"服务高级配置请在原生界面中修改\".",
+      "A bottom action bar inside the main content with a subtle top border, a small amber dot and \"有未保存的更改\" on the left, bordered \"放弃更改\" and green \"保存设置\" buttons on the right. This is a draft state; do not show \"已自动保存\" or a success toast. Maintain well-spaced controls and readable labels, all within the screen."
+    ],
+    "width": 1535,
+    "height": 1024
+  },
+  {
+    "id": "07",
+    "title": "连接服务",
+    "file": "07-connect-service.png",
+    "prompt_file": "prompts/07-connect-service.txt",
+    "group": "连接状态",
+    "focus": "连接已有服务，清楚解释地址、密钥与记住连接。",
+    "notes": [
+      "使用服务地址和 API Key，不引入账号登录。",
+      "连接前不显示已连接的侧栏或在线数据。",
+      "Windows 桌面端可选择在本机加密保存连接。"
+    ],
+    "module": "LoginPage / connection services",
+    "prompt_lines": [
+      "Page: Pre-connection welcome and service authentication. This screen intentionally replaces the common sidebar and service row entirely. Keep the master's exact surface colors, brand, typography, control design, outer margin, app corners and restrained green. No connected indicator or logged-in navigation on this screen.",
+      "Inside the complete rounded desktop app canvas use a quiet two-column composition. Left about 45 percent, pale gray-green; right about 55 percent, off-white. In the upper left display the same small blue Syncthing mark and \"Syncthing\" wordmark. Middle-left heading \"让文件在设备间同步\" and short sentence \"连接你的 Syncthing 服务，管理文件夹与设备。\". Below show a restrained charcoal dimensional laptop, folder and NAS illustration connected by two very thin lines; this echoes the reference's folder thumbnails without becoming a large marketing illustration. No clouds or people.",
+      "Right side has a left-aligned form about 440 px wide centered vertically. Heading \"连接 Syncthing\". Secondary sentence \"请先启动 Syncthing 服务\". Label \"服务地址\" and a generous input with \"http://127.0.0.1:8384\". Label \"API Key\" and masked password input with an eye outline icon. Under it a green text help link \"在哪里获取 API 密钥？\". All labels are visible above fields rather than placeholder-only.",
+      "Below show a checked checkbox \"记住连接\" with smaller supporting text \"密钥在本机加密保存\". Then one full-width muted green primary button \"连接服务\". Under the button a neutral helper line \"在原生管理界面的设置中获取 API 密钥\" and a compact external link \"打开本地管理界面\". Keep enough blank space around the form.",
+      "This is a Windows desktop API connection screen, not a user account login. No email, username, account password, register, SSO, social login, subscription, connected status, fake connection success, or collection of secrets in the illustration. Every input remains crisp, practical and implementable."
+    ],
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "id": "08",
+    "title": "服务日志",
+    "file": "08-service-logs.png",
+    "prompt_file": "prompts/08-service-logs.txt",
+    "group": "核心页面",
+    "focus": "在同一轻色框架中检索、查看并导出服务日志。",
+    "notes": [
+      "日志内容是主角，级别颜色只作辅助。",
+      "搜索、级别过滤和自动滚动集中在工具行。",
+      "调试设施保留原生入口，不显示未接入开关。"
+    ],
+    "module": "LogsPage",
+    "prompt_lines": [
+      "Page: Service logs. Preserve master's common shell with \"日志\" selected. Heading \"服务日志\", subtitle \"查看 Syncthing 服务返回的运行记录\". Top right one bordered \"导出日志\" button and a small refresh icon.",
+      "Under the heading, underline tab \"运行日志\" active and an unobtrusive right-aligned text link \"调试设施：在原生界面中管理\". A compact tool row has search field \"搜索日志内容\", dropdown \"全部级别\", dropdown \"最近 100 条\", and a green-on switch labeled \"自动滚动\". Do not present a dark hacker terminal; retain the calm light reference style with a very pale-gray log surface.",
+      "Main log pane occupies most of the remaining content with readable table columns \"时间\", \"级别\", \"内容\" and subtle horizontal separators. Use a monospaced face only for time, while Chinese log messages keep the same clear body font. Six complete visible log rows, spaced for comfortable reading: \"14:32:10\" / \"信息\" / \"已连接设备：家庭 NAS\"; \"14:32:08\" / \"信息\" / \"开始扫描文件夹：文档\"; \"14:32:07\" / \"信息\" / \"文档：扫描完成\"; \"14:31:59\" / \"信息\" / \"照片：同步进行中\"; \"14:31:48\" / \"警告\" / \"手机：连接失败，稍后重试\"; \"14:31:42\" / \"信息\" / \"本地发现已启用\". Use quiet neutral information badges and one small amber warning badge, without colored accent stripes.",
+      "At the bottom of the pane show small text \"显示 6 条记录\", then a separate understated note \"日志来自当前连接的 Syncthing 服务\". Ensure the logs have no fabricated metrics, history charts, write-to-server controls or working debug configuration switches. Keep text crisp and the structure similar in precision to the overview."
+    ],
+    "width": 1536,
+    "height": 1024
+  },
+  {
+    "id": "09",
+    "title": "连接中断",
+    "file": "09-offline-state-v2.png",
+    "prompt_file": "prompts/09-offline-state-refine.txt",
+    "group": "连接状态",
+    "focus": "保留上次数据，明确说明数据过期及如何重试。",
+    "notes": [
+      "服务离线与某台远程设备离线分别表达。",
+      "保留之前的文件夹信息，避免错误清空。",
+      "写操作不可用，重试和切换连接仍可操作。"
+    ],
+    "module": "ConnectionBanner / runtime reconnect",
+    "prompt_lines": [
+      "Page: Service connection interrupted while viewing the overview. Preserve the master's application shell, all folder names, values, layout geometry, and sidebar navigation. \"本机\" remains selected. This is a targeted offline-state variant, not a new layout.",
+      "Replace EVERY live connected indicator: the top service row now has an amber icon and \"连接中断\" beside \"http://127.0.0.1:8384\"; sidebar footer says \"工作笔记本\" and amber \"服务暂时不可用\" instead of any green connected message. Do not leave \"已连接\" or \"本地服务已连接\" anywhere.",
+      "Directly below the top service row insert a slim full-width pale-amber bordered notice without a colored side stripe: heading \"无法连接 Syncthing 服务\" and concise text \"正在自动重试，以下为上次成功获取的数据。\". Small secondary timestamp \"上次更新 14:32:10\". At the right provide a usable bordered \"切换连接\" and green \"立即重试\" button.",
+      "Keep title \"同步概览\", subtitle \"显示上次同步状态\". Existing \"重新扫描\" and \"添加文件夹\" header buttons are disabled using pale fill and subdued text. Preserve the local summary values \"48,213 个文件 · 318.6 GB\", \"文件夹 3\"; online devices label becomes \"上次在线 2 / 3\". Transfer rate values become \"接收 — · 发送 —\", not fresh active speeds.",
+      "Retain three readable charcoal folder cards without washing out the entire screen. Card \"文档\" keeps path D:/Sync/Documents and size 12.8 GB, badge becomes neutral \"上次：已同步\". Card \"照片\" keeps path D:/Sync/Photos and size 86.4 GB, badge \"上次：同步中\", progress at 68% in neutral gray and label \"上次进度 68%\". Card \"项目归档\" keeps path D:/Sync/Archive and size 219.4 GB, badge \"上次：已暂停\". All scan/pause/resume controls are disabled. No green check implying currently verified synchronization.",
+      "At the bottom the remote device area is labeled \"上次设备状态\" and each peer's state is neutral and explicitly stale. Small note \"服务恢复后将自动刷新\". Keep real content available to read, while clearly differentiating past state from current availability. No destructive reset, invented data-loss warning, fake successful retry, or active animated synchronization."
+    ],
+    "width": 1535,
+    "height": 1024
+  }
+]
