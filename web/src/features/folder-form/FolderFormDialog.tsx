@@ -22,7 +22,11 @@ import type {
   Versioning,
   XattrFilter,
 } from '@/lib/types'
-import { AppDialog, DialogBody, DialogFooter } from '@/components/shared/AppDialog'
+import { AppDialog, DialogBody, DialogFooter, type AppDialogProps } from '@/components/shared/AppDialog'
+import { useNavigate } from 'react-router-dom'
+import { FolderIllustration } from '@/components/shared/Illustrations'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { useServiceAccess } from '@/hooks/useServiceAccess'
 import { EmptyState, Field, Fold, Table, Td, Th } from '@/components/shared/layout'
 import { IconButton, Notice, TextButton } from '@/components/shared/primitives'
 import { DeviceIcon } from '@/components/shared/Identicon'
@@ -74,6 +78,8 @@ interface ShareRow {
   pw: string
   show: boolean
 }
+
+const EMPTY_SHARE: ShareRow = { on: false, pw: '', show: false }
 
 const STEP_ORDER: Step[] = ['basic', 'share', 'version']
 const STEP_LABEL: Record<Step, string> = { basic: '基本', share: '共享', version: '文件版本控制' }
@@ -155,7 +161,7 @@ function whileSame(scenario: string, fn: () => void) {
   }
 }
 
-function StepsBar({ step, onPick, hidden }: { step: Step; onPick: (s: Step) => void; hidden: Step[] }) {
+function StepsBar({ step, onPick, hidden, embedded }: { step: Step; onPick: (s: Step) => void; hidden: Step[]; embedded: boolean }) {
   return (
     <div role="tablist" aria-label="向导步骤" className="flex items-center gap-2 border-b border-border px-6">
       {STEP_ORDER.filter((s) => !hidden.includes(s)).map((s) => {
@@ -167,21 +173,24 @@ function StepsBar({ step, onPick, hidden }: { step: Step; onPick: (s: Step) => v
             type="button"
             role="tab"
             aria-selected={selected}
+            disabled={embedded && !selected && !done}
             onClick={() => onPick(s)}
             className={cn(
               '-mb-px flex h-11 items-center gap-2 border-b-2 px-2 text-sm font-medium whitespace-nowrap outline-none',
               selected ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground',
             )}
           >
-            <span
-              className={cn(
-                'inline-flex size-5 items-center justify-center rounded-full text-2xs',
-                selected ? 'bg-primary text-primary-foreground' : done ? 'bg-ok-soft text-ok' : 'bg-surface-3 text-foreground-2',
-              )}
-            >
-              {STEP_NUM[s]}
+            <span className="form-step-label inline-flex items-center gap-2">
+              <span
+                className={cn(
+                  'form-step-number inline-flex size-5 items-center justify-center rounded-full text-2xs',
+                  selected ? 'bg-primary text-primary-foreground' : done ? 'bg-ok-soft text-ok' : 'bg-surface-3 text-foreground-2',
+                )}
+              >
+                {STEP_NUM[s]}
+              </span>
+              {STEP_LABEL[s]}
             </span>
-            {STEP_LABEL[s]}
           </button>
         )
       })}
@@ -276,13 +285,16 @@ export function FolderFormDialog({
   folderId,
   options,
   onClose,
+  embedded = false,
 }: {
   folderId: string | null
   options: FolderFormOptions
   onClose: () => void
+  embedded?: boolean
 }) {
   const data = useSystem()
   const live = useIsLive()
+  const { canWrite } = useServiceAccess()
   const canPickDirectory = isTauri && (!live || ['localhost', '127.0.0.1', '[::1]'].includes(new URL(serviceUrl() || 'http://localhost').hostname))
   const f = folderId ? data.folders.find((x) => x.id === folderId) : undefined
   const editing = !!f
@@ -297,6 +309,7 @@ export function FolderFormDialog({
   const [step, setStep] = useState<Step>(() =>
     f && firstSync ? 'share' : folderId && reopenVersionId === folderId ? 'version' : 'basic',
   )
+  const [touched, setTouched] = useState({ id: false, path: false })
   const [advOpen, setAdvOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
@@ -319,9 +332,9 @@ export function FolderFormDialog({
 
   const set = (patch: Partial<Fields>) => setV((s) => ({ ...s, ...patch }))
   const setShare = (id: string, patch: Partial<ShareRow>) =>
-    setShares((s) => ({ ...s, [id]: { ...s[id], ...patch } }))
+    setShares((s) => ({ ...s, [id]: { ...(s[id] ?? EMPTY_SHARE), ...patch } }))
   const setAllShares = (on: boolean) =>
-    setShares((s) => Object.fromEntries(Object.entries(s).map(([k, r]) => [k, { ...r, on }])))
+    setShares((s) => Object.fromEntries(data.devices.map(({ id }) => [id, { ...(s[id] ?? EMPTY_SHARE), on }])))
 
   /* ---------------- 校验（照原型 validateFolder） ---------------- */
   const problems: { id: string; msg: string }[] = []
@@ -357,8 +370,6 @@ export function FolderFormDialog({
       else if (par) pathWarn = `这个路径是文件夹「${par.f.label || par.f.id}」的父目录，两个文件夹会互相重叠。`
     }
   }
-  // 数值字段照原型只描红边、不显示行内文字（原型里只有 ID 和路径带 .err）
-  const invalid = (id: string) => problems.some((p) => p.id === id) || undefined
   const numErr = (id: string, raw: string, min: number, label: string, visible: boolean) => {
     if (!visible || raw === '') return
     const n = Number(raw)
@@ -381,7 +392,11 @@ export function FolderFormDialog({
   )
   numErr('f-xattr-max-single', v.xMaxSingle, 0, '单条上限', true)
   numErr('f-xattr-max-total', v.xMaxTotal, 0, '总大小上限', true)
-  const checkedShares = Object.entries(shares).filter(([, r]) => r.on)
+  const visibleProblems = embedded
+    ? problems.filter(({ id }) => id === 'f-id' ? touched.id : id === 'f-path' ? touched.path : true)
+    : problems
+  const invalid = (id: string) => visibleProblems.some((p) => p.id === id) || undefined
+  const checkedShares = Object.entries(shares).filter(([id, r]) => r.on && data.devices.some((d) => d.id === id))
   const pwOk =
     defaults ||
     checkedShares.every(([id]) => {
@@ -419,11 +434,9 @@ export function FolderFormDialog({
   function collect(): Partial<Folder> {
     const shared: string[] = []
     const enc: string[] = []
-    for (const [id, r] of Object.entries(shares)) {
-      if (r.on) {
-        shared.push(id)
-        if (r.pw) enc.push(id)
-      }
+    for (const [id, r] of checkedShares) {
+      shared.push(id)
+      if (r.pw) enc.push(id)
     }
     return {
       label: v.label.trim(),
@@ -449,7 +462,7 @@ export function FolderFormDialog({
   }
 
   function save() {
-    if (saving || !ignoresReady) return
+    if (saving || !canWrite || !valid || !ignoresReady) return
     const c = collect()
     const after = v.ignoreAfter && !editing
     const ignore = v.ignoreLines
@@ -546,6 +559,8 @@ export function FolderFormDialog({
     const t = e.target
     if (!(t instanceof HTMLInputElement) || t.type === 'checkbox' || t.type === 'radio') return
     e.preventDefault()
+    if (!canWrite || saving) return
+    if (embedded && step === 'basic' && !valid) setTouched({ id: true, path: true })
     if (canSaveHere) {
       if (valid && !(firstSync && !sharedSelected)) save()
     } else if (valid) {
@@ -558,7 +573,7 @@ export function FolderFormDialog({
   const groups = [...new Set(data.folders.map((x) => x.group).filter(Boolean))]
 
   const shareRow = (d: SystemInfo['devices'][number]) => {
-    const row = shares[d.id]
+    const row = shares[d.id] ?? EMPTY_SHARE
     const stateText = d.paused ? '已暂停' : d.pending ? '未接受' : d.state.startsWith('connected') ? '已连接' : '已断开连接'
     return (
       <div
@@ -613,21 +628,57 @@ export function FolderFormDialog({
   }
 
   return (
-    <AppDialog
+    <FolderFormFrame
+      embedded={embedded}
+      step={step}
+      disabled={!canWrite || saving}
       title={defaults ? '编辑文件夹默认值' : editing && firstSync ? '共享文件夹' : editing ? '编辑文件夹' : '添加文件夹'}
       subtitle={defaults ? '新建文件夹时的预填值。' : '各设备 ID 须完全一致，区分大小写。'}
       size="xl"
       onClose={onClose}
       initialFocusRef={!defaults && step === 'basic' ? labelRef : undefined}
-      afterHeader={<StepsBar step={step} onPick={setStep} hidden={defaults ? ['share'] : []} />}
+      afterHeader={<StepsBar step={step} onPick={setStep} hidden={defaults ? ['share'] : []} embedded={embedded} />}
+      footer={(
+        <DialogFooter className={embedded ? 'folder-form-footer' : undefined}>
+          {editing && (
+            <Button variant="danger-outline" className="mr-auto" disabled={!canWrite || saving} onClick={remove}>
+              移除
+            </Button>
+          )}
+          <Button variant={embedded ? 'secondary' : 'ghost'} className={embedded ? 'form-cancel' : undefined} onClick={onClose}>
+            {embedded ? '取消' : '关闭'}
+          </Button>
+          {embedded && <span className="form-step-count">第 {STEP_NUM[step]} 步，共 3 步</span>}
+          {(!embedded || step !== 'basic') && (
+            <Button variant="secondary" disabled={step === 'basic'} onClick={() => setStep(step === 'version' ? (defaults ? 'basic' : 'share') : 'basic')}>
+              上一步
+            </Button>
+          )}
+          {!canSaveHere && (
+            <Button
+              variant={embedded ? 'default' : 'secondary'}
+              disabled={!valid || !canWrite || saving}
+              onClick={() => setStep(step === 'basic' ? (defaults ? 'version' : 'share') : 'version')}
+            >
+              {embedded ? step === 'basic' ? '下一步：选择共享设备 →' : '下一步：文件版本控制 →' : '下一步'}
+            </Button>
+          )}
+          {saveError && <p role="alert" className="mr-auto text-xs text-destructive">{saveError}</p>}
+          {canSaveHere && (
+            <Button loading={saving} disabled={!valid || !canWrite || saving || !ignoresReady || (firstSync && !sharedSelected)} onClick={save}>
+              保存
+            </Button>
+          )}
+        </DialogFooter>
+      )}
     >
-      <DialogBody>
+      <DialogBody className={embedded ? 'folder-form-fields' : undefined}>
         {/* display:contents 的包裹层只承载表单级 Enter 键行为（DialogBody 不透传事件） */}
         <div className="contents" onKeyDown={onFormKeyDown}>
-        {problems.length > 0 && !defaults && (
+        {visibleProblems.length > 0 && !defaults && (
           <div role="alert" className="rounded-sm bg-destructive-soft px-4 py-3 text-[13px] text-destructive">
             请修正以下问题：
-            {problems.map((p) => (
+            {visibleProblems.map((p) => (
               <button key={p.id} type="button" onClick={() => gotoProblem(p.id)} className="mr-2 text-inherit underline outline-none">
                 {p.msg}
               </button>
@@ -636,9 +687,10 @@ export function FolderFormDialog({
         )}
 
         {step === 'basic' && (
-          <div className={FORM}>
-            <div className={FGRID}>
-              <Field label="文件夹标签" htmlFor="f-label" hidden={defaults} help="留空显示文件夹 ID。">
+          <div className={cn(FORM, embedded && 'folder-basic')}>
+            {embedded && <h2>基本信息</h2>}
+            <div className={cn(FGRID, embedded && 'folder-basic-fields')}>
+              <Field label={embedded ? '文件夹名称' : '文件夹标签'} htmlFor="f-label" hidden={defaults} help={embedded ? undefined : '留空显示文件夹 ID。'}>
                 <Input
                   ref={labelRef}
                   id="f-label"
@@ -647,7 +699,7 @@ export function FolderFormDialog({
                   onChange={(e) => set({ label: e.target.value })}
                 />
               </Field>
-              <Field label="文件夹组" htmlFor="f-group" help="可选。">
+              <Field label="文件夹组" htmlFor="f-group" help="可选。" hidden={embedded}>
                 <Input id="f-group" list="group-list" placeholder="可选" value={v.group} onChange={(e) => set({ group: e.target.value })} />
                 <datalist id="group-list">
                   {groups.map((g) => (
@@ -655,19 +707,30 @@ export function FolderFormDialog({
                   ))}
                 </datalist>
               </Field>
-              <Field label="文件夹 ID" htmlFor="f-id" required hidden={defaults} error={idErr || undefined} help="各设备须一致，保存后不可改。">
+              <Field label="文件夹 ID" htmlFor="f-id" required hidden={defaults} error={invalid('f-id') ? idErr : undefined} help={embedded ? '共享设备使用相同的 ID' : '各设备须一致，保存后不可改。'}>
                 <Input
                   id="f-id"
                   className="font-mono text-[13px]"
                   placeholder="例如：photos-2026"
                   readOnly={editing}
-                  aria-invalid={idErr ? true : undefined}
+                  required={!defaults}
+                  aria-invalid={invalid('f-id')}
                   value={v.id}
+                  onBlur={() => { if (embedded) setTouched((old) => ({ ...old, id: true })) }}
                   onChange={(e) => set({ id: e.target.value })}
                 />
               </Field>
-              <Field label="文件夹路径" htmlFor="f-path" required hidden={defaults} error={problems.find((p) => p.id === 'f-path')?.msg} warning={pathWarn || undefined} help={live ? '填写服务所在机器的路径，保存后不可改。远端连接请手动填写。' : '保存后不可改。'}>
-                <div className="flex gap-2">
+              <Field
+                className={embedded ? 'folder-path-field' : undefined}
+                label={embedded && canPickDirectory ? '本地路径' : '文件夹路径'}
+                htmlFor="f-path"
+                required
+                hidden={defaults}
+                error={visibleProblems.find((p) => p.id === 'f-path')?.msg}
+                warning={pathWarn || undefined}
+                help={embedded ? (live && !canPickDirectory ? '填写 Syncthing 服务所在机器的路径。' : undefined) : live ? '填写服务所在机器的路径，保存后不可改。远端连接请手动填写。' : '保存后不可改。'}
+              >
+                <div className={cn('flex gap-2', embedded && 'folder-path-row')}>
                   <Input
                     id="f-path"
                     list="path-list"
@@ -675,8 +738,10 @@ export function FolderFormDialog({
                     placeholder="例如：~/Pictures/Syncthing/照片"
                     autoComplete="off"
                     readOnly={editing}
+                    required={!defaults}
                     aria-invalid={invalid('f-path')}
                     value={v.path}
+                    onBlur={() => { if (embedded) setTouched((old) => ({ ...old, path: true })) }}
                     onChange={(e) => set({ path: e.target.value })}
                   />
                   {canPickDirectory && !editing && (
@@ -687,7 +752,7 @@ export function FolderFormDialog({
                         if (picked) set({ path: picked })
                       }}
                     >
-                      选择…
+                      <Icon name="folder" />选择文件夹
                     </Button>
                   )}
                 </div>
@@ -699,10 +764,25 @@ export function FolderFormDialog({
               </Field>
             </div>
 
-            <Fold title="高级" hint="监视更改、文件夹类型、拉取顺序、磁盘空间、权限等" open={advOpen} onOpenChange={setAdvOpen}>
+            {embedded && (
+              <div className="folder-basic-sync">
+                <Field label="同步方式" help="同步本机与共享设备上的更改">
+                  <SimpleSelect
+                    value={v.type}
+                    onValueChange={(type) => set({ type })}
+                    label="同步方式"
+                    options={Object.entries(FOLDER_TYPES).map(([value, label]) => ({ value: value as FolderType, label }))}
+                  />
+                </Field>
+                <CheckRow checked={v.watch} onChange={(watch) => set({ watch })} title="监视文件更改" />
+              </div>
+            )}
+            <Fold className={embedded ? 'folder-scan-fold' : undefined} title={embedded ? '高级扫描设置' : '高级'} hint={embedded ? undefined : '监视更改、文件夹类型、拉取顺序、磁盘空间、权限等'} open={advOpen} onOpenChange={setAdvOpen}>
               <div className={FGRID}>
+                {embedded && <Field label="文件夹组" htmlFor="f-group-advanced" help="可选。"><Input id="f-group-advanced" value={v.group} onChange={(event) => set({ group: event.target.value })} /></Field>}
                 <Field
                   label="文件夹类型"
+                  hidden={embedded}
                   help={editing && f!.type === 'receiveencrypted' ? '新建后不可改。' : undefined}
                 >
                   <SimpleSelect
@@ -722,7 +802,7 @@ export function FolderFormDialog({
                     disabled={v.type === 'sendonly'}
                   />
                 </Field>
-                <Field label="监视更改">
+                <Field label="监视更改" hidden={embedded}>
                   <CheckRow
                     checked={v.watch}
                     onChange={(next) => set({ watch: next })}
@@ -1023,34 +1103,36 @@ export function FolderFormDialog({
         )}
         </div>
       </DialogBody>
-      <DialogFooter>
-        {editing && (
-          <Button variant="danger-outline" className="mr-auto" onClick={remove}>
-            移除
-          </Button>
-        )}
-        <Button variant="ghost" onClick={onClose}>
-          关闭
-        </Button>
-        <Button variant="secondary" disabled={step === 'basic'} onClick={() => setStep(step === 'version' ? (defaults ? 'basic' : 'share') : 'basic')}>
-          上一步
-        </Button>
-        {!canSaveHere && (
-          <Button
-            variant="secondary"
-            disabled={!valid}
-            onClick={() => setStep(step === 'basic' ? (defaults ? 'version' : 'share') : 'version')}
-          >
-            下一步
-          </Button>
-        )}
-        {saveError && <p role="alert" className="mr-auto text-xs text-destructive">{saveError}</p>}
-        {canSaveHere && <>
-          <Button loading={saving} disabled={!valid || !ignoresReady || (firstSync && !sharedSelected)} onClick={save}>
-            保存
-          </Button>
-        </>}
-      </DialogFooter>
-    </AppDialog>
+    </FolderFormFrame>
   )
+}
+
+function FolderFormFrame({ embedded, step, disabled, children, ...props }: AppDialogProps & { embedded: boolean; step: Step; disabled: boolean }) {
+  const fields = <fieldset className="contents" disabled={disabled}>{children}</fieldset>
+  if (!embedded) return <AppDialog {...props}>{fields}</AppDialog>
+  return (
+    <section className="folder-form-page">
+      <button type="button" className="text-link form-back" onClick={props.onClose}>
+        <Icon name="chev" className="rotate-180" />返回同步概览
+      </button>
+      <PageHeader title="添加文件夹" description="选择要同步的文件夹" actions={<Button variant="ghost" onClick={props.onClose}>取消</Button>} />
+      <div className="form-steps">{props.afterHeader}</div>
+      <div className="folder-form-layout">
+        {fields}
+        <aside className="form-next">
+          <h2>{step === 'basic' ? '接下来' : step === 'share' ? '共享给你的设备' : '保护历史版本'}</h2>
+          <p><span>1</span>选择共享设备</p>
+          <p><span>2</span>设置文件版本控制</p>
+          <FolderIllustration />
+          <p className="form-next-note">文件保留在你选择的设备上</p>
+        </aside>
+        {props.footer}
+      </div>
+    </section>
+  )
+}
+
+export function FolderFormPage() {
+  const navigate = useNavigate()
+  return <FolderFormDialog folderId={null} options={{}} embedded onClose={() => navigate('/')} />
 }

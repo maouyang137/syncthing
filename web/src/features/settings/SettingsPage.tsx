@@ -1,152 +1,132 @@
-/* 设置页：左侧分类导航 + 右侧面板；表单改动进草稿、150ms 防抖即时保存（对应原型 renderSettings） */
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { getData, useIsLive, useSettings } from '@/store/app'
+import { Navigate, useBlocker, useNavigate, useParams } from 'react-router-dom'
+import { getData, useAppStore, useIsLive, useSettings } from '@/store/app'
 import { saveServiceSettings } from '@/services/runtime'
 import { NativeFeature } from '@/features/connection/NativeFeature'
 import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/shared/icons'
-import { cn } from '@/lib/utils'
+import { AppDialog, ConfirmButtons, DialogBody, DialogFooter } from '@/components/shared/AppDialog'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { useServiceAccess } from '@/hooks/useServiceAccess'
 import type { Settings } from '@/lib/types'
-import { commitSettings, isCat, SETTINGS_CATS, type SettingsCat } from './actions'
+import { commitSettings, isCat, type SettingsCat } from './actions'
 import { GeneralPane } from './GeneralPane'
 import { GuiPane } from './GuiPane'
 import { ConnPane } from './ConnPane'
 import { IgnoredPane } from './IgnoredPane'
 import { DefaultsPane } from './DefaultsPane'
 import { AdvancedPane } from './AdvancedPane'
+import { UpgradePane } from './UpgradePane'
 import type { PaneProps } from './parts'
+
+const CATEGORIES: { id: SettingsCat; label: string }[] = [
+  { id: 'general', label: '通用' }, { id: 'conn', label: '连接' },
+  { id: 'defaults', label: '默认配置' }, { id: 'advanced', label: '高级' },
+]
+const ADVANCED_LINKS = [
+  { id: 'gui', label: '界面与认证' }, { id: 'ignored-devices', label: '忽略的设备' }, { id: 'ignored-folders', label: '忽略的文件夹' },
+]
 
 export function SettingsPage() {
   const { cat } = useParams()
   const navigate = useNavigate()
-  // cat 缺失或非法时回退到第一个分类
-  const active: SettingsCat = isCat(cat) ? cat : SETTINGS_CATS[0].id
-
+  const active = isCat(cat) ? cat : 'general'
   const settings = useSettings()
   const live = useIsLive()
-  const dirtyRef = useRef(false)
+  const { canWrite } = useServiceAccess()
+  const [draft, setDraft] = useState<Settings>(() => structuredClone(settings))
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  // 草稿：输入先进草稿，防抖后整体提交（原型的 settingsDraft + dirty()）
-  const [draft, setDraft] = useState<Settings>(() => structuredClone(settings))
   const baseRef = useRef(settings)
-  const draftRef = useRef(draft)
-  const catRef = useRef<SettingsCat>(active)
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
-
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    dirty && useAppStore.getState().loggedIn && currentLocation.pathname !== nextLocation.pathname,
+  )
   useEffect(() => {
-    catRef.current = active
-  })
-
-  // 设置在外部被整体替换（切换场景）时，放弃未保存的草稿
+    if (settings === baseRef.current || dirty) return
+    baseRef.current = settings
+    setDraft(structuredClone(settings))
+  }, [settings, dirty])
   useEffect(() => {
-    if (settings !== baseRef.current && !(live && dirtyRef.current)) {
-      baseRef.current = settings
-      const next = structuredClone(settings)
-      draftRef.current = next
-      setDraft(next)
-    }
-  }, [settings, live])
-
-  useEffect(() => () => clearTimeout(saveTimer.current), [])
-
-  const patch: PaneProps['patch'] = (fn) => {
-    const next = structuredClone(draftRef.current)
-    fn(next)
-    draftRef.current = next
+    if (!dirty) return
+    const beforeUnload = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => window.removeEventListener('beforeunload', beforeUnload)
+  }, [dirty])
+  const patch: PaneProps['patch'] = (recipe) => {
+    const next = structuredClone(draft)
+    recipe(next)
     setDraft(next)
-    if (live) { dirtyRef.current = true; setDirty(true); return }
-    clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => {
-      commitSettings(draftRef.current, catRef.current)
-    }, 150)
+    setDirty(JSON.stringify(next) !== JSON.stringify(baseRef.current))
+    setError('')
   }
-
+  const discard = () => {
+    baseRef.current = getData().settings
+    setDraft(structuredClone(baseRef.current))
+    setDirty(false)
+    setError('')
+  }
   const save = async () => {
-    if (saving) return
+    if (saving || !canWrite) return
     setSaving(true)
     setError('')
-    const ok = await saveServiceSettings(draftRef.current, active)
-    setSaving(false)
-    if (!ok) { setError('设置未能完成保存，请检查连接状态后重试'); return }
-    dirtyRef.current = false
-    setDirty(false)
-    const next = structuredClone(getData().settings)
-    baseRef.current = getData().settings
-    draftRef.current = next
-    setDraft(next)
+    try {
+      const saved = live ? await saveServiceSettings(draft, active) : commitSettings(draft, active)
+      if (!saved) {
+        setError('设置未能保存，请检查连接与输入后重试')
+        return
+      }
+      discard()
+    } finally {
+      setSaving(false)
+    }
   }
-
-  if (!isCat(cat)) {
-    return <Navigate to={`/settings/${active}`} replace />
-  }
-
+  if (!isCat(cat)) return <Navigate to="/settings/general" replace />
+  const editable = ['general', 'conn', 'advanced'].includes(active) || (!live && active === 'gui')
+  const tab = ADVANCED_LINKS.some(({ id }) => id === active) ? 'advanced' : active
   return (
-    <section className="section">
-      {/* 高度照原型 #view-settings：100vh − 顶栏 56 − 上 32 − 下 32 − 48，面板内部滚动 */}
-      <div className="grid h-[calc(100dvh-168px)] min-h-[480px] grid-cols-[232px_minmax(0,1fr)] overflow-hidden rounded-lg border border-border bg-surface shadow-xs max-lg:h-auto max-lg:grid-cols-1">
-        <aside className="flex min-h-0 flex-col gap-2 overflow-y-auto border-r border-border bg-surface-2 px-3 py-4 [scrollbar-width:none] max-lg:border-r-0 max-lg:border-b">
-          <div className="flex items-center justify-between px-2 pb-3">
-            <h1 className="text-xl leading-[1.25]">设置</h1>
-          </div>
-          <div
-            role="tablist"
-            aria-label="设置分类"
-            className="flex flex-col gap-0.5 max-lg:flex-row max-lg:gap-1 max-lg:overflow-x-auto max-lg:border-b max-lg:pb-0.5"
-          >
-            {SETTINGS_CATS.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                role="tab"
-                aria-selected={c.id === active}
-                disabled={live && dirty && c.id !== active}
-                onClick={() => navigate(`/settings/${c.id}`)}
-                className={cn(
-                  'flex h-8 flex-none items-center gap-2 rounded-sm border-0 bg-none px-3 text-left text-sm font-medium text-foreground-2 transition-colors outline-none',
-                  'hover:bg-surface-3 hover:text-foreground',
-                  'aria-selected:bg-accent aria-selected:text-accent-foreground',
-                  'max-lg:whitespace-nowrap',
-                )}
-              >
-                <span className="inline-flex items-center">
-                  <Icon name={c.icon} className="size-4 text-muted-foreground" />
-                </span>
-                <span>{c.label}</span>
-              </button>
-            ))}
-          </div>
-        </aside>
-        <div
-          role="tabpanel"
-          className={cn(
-            'flex min-h-0 flex-col overflow-y-auto p-6 pb-5 [scrollbar-width:none]',
-            'max-lg:overflow-visible max-lg:px-5 max-lg:pt-6 max-lg:pb-0',
-            active === 'advanced' ? 'gap-2' : 'gap-5',
-          )}
-        >
-          {active === 'general' && <GeneralPane draft={draft} patch={patch} />}
-          {active === 'gui' && (live ? <NativeFeature title="服务界面地址和认证设置" /> : <GuiPane draft={draft} patch={patch} />)}
-          {active === 'conn' && <ConnPane draft={draft} patch={patch} />}
-          {(active === 'ignored-devices' || active === 'ignored-folders') && (live ? <NativeFeature title="忽略条目管理" /> : <IgnoredPane cat={active} />)}
-          {active === 'defaults' && <DefaultsPane />}
-          {active === 'advanced' && (live ? <NativeFeature title="高级配置" /> : <AdvancedPane />)}
-          {live && (active === 'general' || active === 'conn') && <div className="flex items-center justify-end gap-3">
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            {dirty && <>
-              <span className="mr-auto text-xs text-muted-foreground">请保存或放弃更改后切换分类。</span>
-              <Button variant="secondary" disabled={saving} onClick={() => {
-                const next = structuredClone(getData().settings)
-                dirtyRef.current = false; setDirty(false); setError('')
-                draftRef.current = next; setDraft(next)
-              }}>放弃更改</Button>
-            </>}
-            <Button loading={saving} disabled={!dirty} onClick={() => { void save() }}>保存设置</Button>
-          </div>}
-        </div>
+    <section className="section settings-page">
+      <PageHeader title="设置" description="管理当前 Syncthing 服务的配置" />
+      <div className="settings-tabs" role="tablist" aria-label="设置分类">
+        {CATEGORIES.map(({ id, label }) => (
+          <button type="button" role="tab" key={id} aria-selected={id === tab} onClick={() => navigate(`/settings/${id}`)}>{label}</button>
+        ))}
       </div>
+      <fieldset className="settings-content" disabled={!canWrite || saving}>
+        {active === 'general' && <GeneralPane draft={draft} patch={patch} />}
+        {active === 'conn' && <ConnPane draft={draft} patch={patch} />}
+        {active === 'defaults' && <DefaultsPane />}
+        {active === 'gui' && (live ? <NativeFeature title="服务界面地址和认证设置" /> : <GuiPane draft={draft} patch={patch} />)}
+        {(active === 'ignored-devices' || active === 'ignored-folders') && (live ? <NativeFeature title="忽略条目管理" /> : <IgnoredPane cat={active} />)}
+        {active === 'advanced' && (
+          <>
+            <UpgradePane draft={draft} patch={patch} />
+            <div className="settings-extra-links">
+              {ADVANCED_LINKS.map(({ id, label }) => (
+                <Button key={id} variant="secondary" onClick={() => navigate(`/settings/${id}`)}>{label}</Button>
+              ))}
+            </div>
+            {live ? <NativeFeature title="服务高级配置" /> : <AdvancedPane />}
+          </>
+        )}
+      </fieldset>
+      {editable && (
+        <footer className="settings-save">
+          <span role="status" className={dirty ? 'text-warn' : 'text-muted-foreground'}>
+            <i className={`service-dot ${dirty ? 'is-dirty' : 'is-offline'}`} />{dirty ? '有未保存的更改' : '设置已保存'}
+          </span>
+          {error && <p role="alert" className="text-destructive">{error}</p>}
+          <Button variant="secondary" disabled={!dirty || saving} onClick={discard}>放弃更改</Button>
+          <Button loading={saving} disabled={!dirty || saving || !canWrite} onClick={() => { void save() }}>保存设置</Button>
+        </footer>
+      )}
+      {blocker.state === 'blocked' && (
+        <AppDialog title="有未保存的设置" onClose={blocker.reset}>
+          <DialogBody>{saving ? '设置正在保存，请稍候。' : '离开当前页面会放弃未保存的更改。'}</DialogBody>
+          <DialogFooter>
+            <ConfirmButtons onCancel={blocker.reset} onOk={blocker.proceed} cancelText="继续编辑" okText="离开此页" okDisabled={saving} />
+          </DialogFooter>
+        </AppDialog>
+      )}
     </section>
   )
 }

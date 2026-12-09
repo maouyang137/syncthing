@@ -6,7 +6,8 @@ import { pushDialog } from '@/store/ui'
 import { FIRST_SYNC_BUTTON, dismissFirstSync, firstSyncState, type FirstSyncInfo } from '@/features/local/firstSync'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/shared/icons'
-import { DeviceListBody, DeviceListTools, DevicesSummaryCard } from './DevicesList'
+import { useServiceAccess } from '@/hooks/useServiceAccess'
+import { DevicesList } from './DevicesList'
 import { addDevice } from './actions'
 import { DeviceInside } from './DeviceInside'
 
@@ -37,7 +38,7 @@ function DevicesListView() {
     returnFocusId = null
     if (focusId && main) {
       const opener =
-        main.querySelector<HTMLElement>(`[data-drow][data-id="${focusId}"], [data-act="open-device"][data-id="${focusId}"]`) ??
+        main.querySelector<HTMLElement>(`[data-drow][data-id="${CSS.escape(focusId)}"] .device-identity`) ??
         main
       opener.focus({ preventScroll: true })
     }
@@ -53,9 +54,7 @@ function DevicesListView() {
     <>
       {!hasDevices && <DevicesEmpty />}
       {guide && <DeviceFirstSyncPanel info={guide} />}
-      {hasDevices && !guide && <DevicesSummaryCard />}
-      {hasDevices && <DeviceListTools />}
-      {hasDevices && <DeviceListBody />}
+      {hasDevices && <DevicesList />}
     </>
   )
 }
@@ -63,6 +62,7 @@ function DevicesListView() {
 /** 一台远程设备都没有时的空状态 */
 function DevicesEmpty() {
   const s = useSystem()
+  const { canWrite } = useServiceAccess()
   return (
     <section
       data-center-main
@@ -77,7 +77,7 @@ function DevicesEmpty() {
       </h2>
       <p className="max-w-[48ch] text-foreground-2">用对方的设备 ID 添加；对方也需要添加本机。</p>
       <div className="mt-2 flex flex-wrap justify-center gap-2">
-        <Button className={FIRST_SYNC_BUTTON} onClick={() => addDevice(!!s.firstSync && s.devices.length === 0)}>
+        <Button className={FIRST_SYNC_BUTTON} disabled={!canWrite} onClick={() => addDevice(!!s.firstSync && s.devices.length === 0)}>
           {/* 原型 .device-empty .btn .od-icon 固定 16px */}
           <Icon name="plus" className="size-4" />
           添加远程设备

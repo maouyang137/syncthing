@@ -78,6 +78,10 @@ it('persists client configuration, scans real files and synchronizes two isolate
   expect(getData().name).toBe('验收实例 A')
   expect(await saveServiceSettings({ ...getData().settings, limitDown: 1024 }, 'conn')).toBe(true)
   expect(getData().limitDown).toBe(1024)
+  expect(await saveServiceSettings({ ...getData().settings, autoUpgrade: 'off' }, 'advanced')).toBe(true)
+  expect(getData().settings.autoUpgrade).toBe('off')
+  expect(getData().settings.urAccepted).toBeLessThanOrEqual(0)
+  expect(getData().urVersionMax).toBeGreaterThan(0)
 
   expect(await saveDevice({ compression: 'never', addresses: ['dynamic'], connections: 2 }, [], {}, false, true)).toBe(true)
   expect(getData().deviceDefaults?.compression).toBe('never')

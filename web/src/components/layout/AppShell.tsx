@@ -10,6 +10,7 @@ import { LogsPage } from '@/features/logs/LogsPage'
 import { HelpPage } from '@/features/help/HelpPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { ConnectionBanner } from '@/features/connection/ConnectionBanner'
+import { FolderFormPage } from '@/features/folder-form/FolderFormDialog'
 
 export function AppShell() {
   const { pathname } = useLocation()
@@ -51,6 +52,7 @@ export function AppShell() {
         <Routes>
           {/* 二级视图（/folder/:id、/device/:id）仍属于各自的列表页 */}
           <Route path="/" element={<LocalPage />} />
+          <Route path="/folders/new" element={<FolderFormPage />} />
           <Route path="/folder/:folderId" element={<LocalPage />} />
           <Route path="/devices" element={<DevicesPage />} />
           <Route path="/device/:deviceId" element={<DevicesPage />} />

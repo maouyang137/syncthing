@@ -1,4 +1,5 @@
 /* 左侧导航：品牌 + 主入口 + 工具（主题、通知、显示 ID、设置、更多、评审） */
+import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   DropdownMenu,
@@ -9,13 +10,15 @@ import {
   MenuIcon,
 } from '@/components/ui/dropdown-menu'
 import { BrandMark, Icon, type IconName } from '@/components/shared/icons'
-import { NotificationCenter } from '@/components/overlays/NotificationCenter'
-import { ReviewEntry } from '@/features/review/ReviewPanel'
+import { setReviewOpen } from '@/features/review/reviewState'
 import { confirmLogout, confirmRestart, confirmShutdown } from '@/features/system/actions'
 import { useSidebarCollapsed } from '@/hooks/useSidebarCollapsed'
 import { pushDialog, setUi, toggleSidebar, toggleTheme, useUiStore } from '@/store/ui'
 import { cn } from '@/lib/utils'
-import { useIsLive } from '@/store/app'
+import { useIsLive, useSystem } from '@/store/app'
+import { useServiceAccess } from '@/hooks/useServiceAccess'
+import { InfoPopover } from '@/features/local/InfoPopover'
+import { refreshService } from '@/services/runtime'
 
 function NavItem({
   to,
@@ -51,13 +54,17 @@ function NavItem({
 
 export function Sidebar() {
   const live = useIsLive()
+  const system = useSystem()
+  const { offline, canWrite } = useServiceAccess()
   const dark = useUiStore((s) => s.theme) === 'dark'
   const collapsed = useSidebarCollapsed()
   const { pathname } = useLocation()
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const [serviceDetails, setServiceDetails] = useState<'listeners' | 'discovery' | null>(null)
   const toggleLabel = collapsed ? '展开侧边栏' : '折叠侧边栏'
 
   return (
-    <header className="sidebar">
+    <header className="sidebar workspace-sidebar">
       <div className="sb-left">
         <div className="sb-head">
           <span className="sb-brand">
@@ -78,57 +85,55 @@ export function Sidebar() {
         </div>
 
         <nav className="sb-tabs" id="sidebar-nav" aria-label="主入口">
+          <span className="sb-caption">工作空间</span>
           <NavItem
             to="/"
             label="本机"
-            icon="folder"
-            current={pathname === '/' || pathname.startsWith('/folder/')}
+            icon="monitor"
+            current={pathname === '/' || pathname === '/folders/new' || pathname.startsWith('/folder/')}
           />
           <NavItem
             to="/devices"
             label="远程设备"
-            icon="devices"
+            icon="network"
             current={pathname === '/devices' || pathname.startsWith('/device/')}
           />
           <NavItem to="/logs" label="日志" icon="logs" current={pathname.startsWith('/logs')} />
           <NavItem to="/help" label="帮助" icon="help" current={pathname.startsWith('/help')} />
         </nav>
+        <nav className="sb-folders sb-desktop" aria-label="文件夹快捷入口">
+          <span className="sb-caption">文件夹</span>
+          {system.folders.map((folder) => <NavItem key={folder.id} to={`/folder/${encodeURIComponent(folder.id)}`} label={folder.label || folder.id} icon="folder" current={pathname === `/folder/${encodeURIComponent(folder.id)}`} />)}
+          {!system.folders.length && <span className="sb-empty">添加文件夹后显示在这里</span>}
+        </nav>
       </div>
 
       <div className="sb-right" id="sidebar-tools" role="group" aria-label="工具">
-        <button
-          type="button"
-          className="sb-tool sb-desktop"
-          aria-label="切换主题"
-          aria-pressed={dark}
-          onClick={toggleTheme}
-        >
-          <Icon name={dark ? 'sun' : 'moon'} />
-          <span className="sb-tool-text">切换主题</span>
-        </button>
-
-        <NotificationCenter />
+        <span className="sb-caption sb-desktop">设置</span>
+        <NavItem to="/settings" label="设置" icon="settings" tool current={pathname.startsWith('/settings')} />
 
         <button
           type="button"
           className="sb-tool sb-desktop"
-          aria-label="显示 ID"
+          aria-label="显示本机 ID"
           onClick={() => pushDialog({ kind: 'show-id' })}
         >
-          <Icon name="qrId" />
-          <span className="sb-tool-text">显示 ID</span>
+          <Icon name="info" />
+          <span className="sb-tool-text">显示本机 ID</span>
         </button>
-
-        <NavItem to="/settings" label="设置" icon="settings" tool current={pathname.startsWith('/settings')} />
 
         <DropdownMenu onOpenChange={(open) => open && setUi({ notificationsOpen: false })}>
           <DropdownMenuTrigger asChild>
-            <button type="button" className="sb-tool sb-desktop" aria-label="更多">
+            <button type="button" ref={moreRef} className="sb-tool sb-desktop" aria-label="更多" aria-haspopup="menu">
               <Icon name="more" />
               <span className="sb-tool-text">更多</span>
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="right" align="end" sideOffset={20}>
+            <DropdownMenuItem onSelect={toggleTheme}>
+              <MenuIcon name={dark ? 'sun' : 'moon'} />
+              {dark ? '切换浅色主题' : '切换深色主题'}
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => pushDialog({ kind: 'support-bundle' })}>
               <MenuIcon name="download" />
               支持捆绑包
@@ -137,12 +142,28 @@ export function Sidebar() {
               <MenuIcon name="info" />
               关于
             </DropdownMenuItem>
+            {!live && <DropdownMenuItem onSelect={() => setReviewOpen(true, moreRef.current)}>
+              <MenuIcon name="sliders" />
+              原型评审
+            </DropdownMenuItem>}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => confirmRestart()}>
+            {live && (
+              <DropdownMenuItem disabled={!canWrite} onSelect={() => { void refreshService() }}>
+                <MenuIcon name="refresh" />刷新服务状态
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => setServiceDetails('listeners')}>
+              <MenuIcon name="lan" />监听程序
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setServiceDetails('discovery')}>
+              <MenuIcon name="globe" />设备发现
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={!canWrite} onSelect={() => confirmRestart()}>
               <MenuIcon name="restart" />
               重启
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => confirmShutdown()}>
+            <DropdownMenuItem disabled={!canWrite} onSelect={() => confirmShutdown()}>
               <MenuIcon name="power" />
               关闭
             </DropdownMenuItem>
@@ -152,9 +173,12 @@ export function Sidebar() {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-
-        {!live && <ReviewEntry />}
       </div>
+      <div className="sb-service sb-desktop">
+        <span className={`service-dot ${offline ? 'is-offline' : ''}`} />
+        <div><strong>{system.name}</strong><span className={offline ? 'text-warn' : ''}>{offline ? '服务暂时不可用' : live ? '本地服务已连接' : '演示数据'}</span></div>
+      </div>
+      {serviceDetails && <InfoPopover kind={serviceDetails} anchor={moreRef} onClose={() => setServiceDetails(null)} />}
     </header>
   )
 }

@@ -1,24 +1,50 @@
+import { useState } from 'react'
 import { useIsLive } from '@/store/app'
 import { refreshService, serviceUrl, useService } from '@/services/runtime'
 import { confirmLogout } from '@/features/system/actions'
 import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/shared/icons'
+import { NotificationCenter } from '@/components/overlays/NotificationCenter'
 
 export function ConnectionBanner() {
   const live = useIsLive()
   const service = useService()
-  if (!live) return <div role="status" className="px-6 py-2 text-sm text-warn">演示模式，操作仅影响演示数据</div>
-  const connected = service.status === 'connected'
+  const [retrying, setRetrying] = useState(false)
+  const connected = !live || service.status === 'connected'
+  const retry = async () => {
+    setRetrying(true)
+    try { await refreshService(true) } finally { setRetrying(false) }
+  }
   return (
-    <div role={connected ? 'status' : 'alert'} className={`flex flex-wrap items-center gap-3 border-b border-border px-6 py-2 text-xs ${connected ? 'bg-surface-2 text-muted-foreground' : 'bg-warn-soft text-foreground'}`}>
-      <span className={connected ? 'text-ok' : 'text-warn'}>{connected ? '已连接' : service.status === 'shutdown' ? '服务已关闭' : '连接中断'}</span>
-      <span className="break-all">{serviceUrl()}</span>
-      <span>{connected ? '每 5 秒刷新' : service.error || '从 Syncthing 服务重新启动后连接'}</span>
-      {!connected && service.lastSuccess && <span>上次成功：{new Date(service.lastSuccess).toLocaleTimeString()}</span>}
-      {service.busy && <span>正在提交操作…</span>}
-      <div className="ml-auto flex gap-2">
-        {service.status !== 'shutdown' && <Button size="sm" variant="ghost" disabled={service.busy} onClick={() => { void refreshService() }}>刷新</Button>}
-        <Button size="sm" variant="ghost" onClick={confirmLogout}>切换连接</Button>
+    <>
+      <div className="service-bar" role="status">
+        <span className={`service-state ${connected ? '' : 'is-offline'}`}>
+          {connected ? <span className="service-dot" /> : <Icon name="alert" />}
+          {live ? connected ? '已连接' : service.status === 'shutdown' ? '服务已关闭' : '连接中断' : '演示模式'}
+        </span>
+        <span className="service-address">{live ? serviceUrl() : '操作仅影响演示数据'}</span>
+        {service.busy && <span className="service-busy">正在提交…</span>}
+        <div className="service-tools">
+          <NotificationCenter />
+          <button type="button" onClick={confirmLogout}>切换连接</button>
+        </div>
       </div>
-    </div>
+      {!connected && (
+        <div className="offline-notice" role="alert">
+          <div>
+            <strong>无法连接 Syncthing 服务</strong>
+            <p>
+              {service.status === 'shutdown' ? '请重新启动服务。' : '正在自动重试，以下为上次成功获取的数据。'}
+              {service.lastSuccess && <span>上次更新 {new Date(service.lastSuccess).toLocaleTimeString('zh-CN', { hour12: false })}</span>}
+            </p>
+            {service.error && <details><summary>查看连接详情</summary><p>{service.error}</p></details>}
+          </div>
+          <div className="page-actions">
+            <Button variant="secondary" onClick={confirmLogout}>切换连接</Button>
+            <Button loading={retrying} disabled={retrying || service.busy} onClick={() => { void retry() }}>立即重试</Button>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

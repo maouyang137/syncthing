@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import type { Settings } from '@/lib/types'
 
-/** 各分类面板共用的入参：草稿 + 修改（自动安排防抖保存） */
+/** 各分类面板共用的入参：草稿 + 修改，页面负责显式保存。 */
 export interface PaneProps {
   draft: Settings
   patch: (fn: (d: Settings) => void) => void
@@ -12,7 +12,7 @@ export interface PaneProps {
 /** 带标题的分组卡片（原型 .set-card / .sc-head） */
 export function SetCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col rounded-lg border border-border bg-surface">
+    <div className="set-card flex flex-col rounded-lg border border-border bg-surface">
       <div className="px-5 pt-3 pb-2">
         {/* 行高 1.4：原型的 h3 行高不随 14px 字号改变（用 text-sm 会带回 1.5） */}
         <h3 className="text-sm leading-[1.4] font-semibold">{title}</h3>
@@ -45,7 +45,7 @@ export function SetRow({
   return (
     <div
       className={cn(
-        'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-6 border-t border-border-soft px-5 py-3 min-h-[52px]',
+        'set-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-6 border-t border-border-soft px-5 py-3 min-h-[52px]',
         'max-lg:grid-cols-1 max-lg:gap-3 max-lg:p-4',
         className,
       )}

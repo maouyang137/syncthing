@@ -111,7 +111,7 @@ const initial: UiState = {
   drawer: null,
   dialogs: [],
   reviewOpen: false,
-  folderView: 'list',
+  folderView: 'grid',
   deviceView: 'list',
   folderFilter: 'all',
   folderSort: 'name',

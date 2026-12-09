@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { applyScenario, useIsLive } from '@/store/app'
 import { resetUiForScenario } from '@/store/ui'
-import { BrandMark } from '@/components/shared/icons'
+import { BrandMark, Icon } from '@/components/shared/icons'
+import { DeviceIllustration, FolderIllustration } from '@/components/shared/Illustrations'
 import { Field } from '@/components/shared/layout'
 import { ReviewEntry } from '@/features/review/ReviewPanel'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { isTauri } from '@/lib/env'
-import { savedAddress } from '@/services/connection'
+import { isTauri, openExternal } from '@/lib/env'
+import { normalizeUrl, savedAddress } from '@/services/connection'
 import { connectService, useService } from '@/services/runtime'
 
 export function LoginPage() {
@@ -19,6 +20,7 @@ export function LoginPage() {
   const [remember, setRemember] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [showKey, setShowKey] = useState(false)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -35,30 +37,32 @@ export function LoginPage() {
   const pending = loading || service.status === 'connecting' || (live && !service.ready)
 
   return (
-    <section className="grid min-h-dvh place-items-center bg-background p-6" aria-label="连接 Syncthing">
-      <div className="flex w-[440px] max-w-full flex-col gap-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <BrandMark className="size-14" />
-          <h1>连接 Syncthing</h1>
-          <p className="text-sm text-muted-foreground">连接已运行的 Syncthing，管理设备和同步文件夹。</p>
-        </div>
-        <form className="card flex flex-col gap-5 p-6 text-card-foreground" onSubmit={(event) => { void submit(event) }}>
+    <section className="connect-page" aria-label="连接 Syncthing">
+      <aside className="connect-intro">
+        <div className="connect-brand"><BrandMark /><span>Syncthing</span></div>
+        <div className="connect-message"><h2>让文件在设备间同步</h2><p>连接你的 Syncthing 服务，管理文件夹与设备。</p></div>
+        <div className="connect-illustration"><DeviceIllustration laptop /><span /><FolderIllustration /><span /><DeviceIllustration kind="nas" /></div>
+      </aside>
+      <div className="connect-form-area">
+        <div className="connect-title"><h1>连接 Syncthing</h1><p>请先启动 Syncthing 服务</p></div>
+        <form className="connect-form" onSubmit={(event) => { void submit(event) }}>
           {(error || service.error) && <p role="alert" className="rounded-sm bg-destructive-soft px-4 py-3 text-sm text-destructive">{error || service.error}</p>}
-          <Field label="服务地址" htmlFor="connection-url" help="Syncthing 管理界面的 HTTP 或 HTTPS 地址。">
+          <Field label="服务地址" htmlFor="connection-url">
             <Input id="connection-url" type="url" autoComplete="url" required value={url} disabled={pending} onChange={(e) => setUrl(e.target.value)} placeholder="http://127.0.0.1:8384" />
           </Field>
-          <Field label="API Key" htmlFor="connection-key" help="在 Syncthing 原生管理界面的「设置 → 通用 → API 密钥」中获取。">
-            <Input id="connection-key" type="password" autoComplete="off" required value={apiKey} disabled={pending} onChange={(e) => setApiKey(e.target.value)} />
+          <Field label="API Key" htmlFor="connection-key">
+            <div className="connection-key-input"><Input id="connection-key" type={showKey ? 'text' : 'password'} autoComplete="off" required value={apiKey} disabled={pending} onChange={(e) => setApiKey(e.target.value)} /><button type="button" aria-label={showKey ? '隐藏 API Key' : '显示 API Key'} aria-pressed={showKey} onClick={() => setShowKey(!showKey)}><Icon name={showKey ? 'eyeOff' : 'eye'} /></button></div>
+            <details className="connection-key-help"><summary>在哪里获取 API 密钥？</summary><p>在 Syncthing 原生管理界面的「设置 → 通用 → API 密钥」中复制，再粘贴到这里。</p></details>
           </Field>
-          <label htmlFor="connection-remember" className="flex cursor-pointer items-start gap-2 text-sm">
+          <label htmlFor="connection-remember" className="connect-remember">
             <Checkbox id="connection-remember" checked={remember} disabled={pending} onCheckedChange={(v) => setRemember(v === true)} />
-            <span>{isTauri ? '记住连接（密钥在本机加密保存）' : '在当前标签页记住连接'}
-              {!isTauri && <small className="mt-1 block text-muted-foreground">服务地址保存在本机，密钥随标签页会话保留。</small>}
+            <span>{isTauri ? '记住连接' : '在当前标签页记住连接'}
+              <small>{isTauri ? '密钥在本机加密保存' : '服务地址保存在本机，密钥随标签页会话保留。'}</small>
             </span>
           </label>
-          <Button type="submit" loading={pending} disabled={!apiKey.trim() && live} className="w-full">{pending ? '正在连接…' : live ? '连接' : '进入演示'}</Button>
+          <Button type="submit" loading={pending} disabled={pending || (!apiKey.trim() && live)} className="connect-submit">{pending ? '正在连接…' : live ? '连接服务' : '进入演示'}</Button>
         </form>
-        <p className="text-center text-xs leading-relaxed text-muted-foreground">本应用管理已有的 Syncthing 服务。请先启动服务，再填写连接信息。</p>
+        <p className="connect-native">在原生管理界面的设置中获取 API 密钥 <button type="button" className="text-link" onClick={() => { try { void openExternal(normalizeUrl(url)) } catch { setError('请先填写有效的服务地址') } }}><Icon name="globe" />打开管理界面</button></p>
       </div>
       {!live && <ReviewEntry login />}
     </section>

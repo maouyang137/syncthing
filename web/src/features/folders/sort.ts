@@ -2,9 +2,10 @@
 import { getData } from '@/store/app'
 import { getUi, useUiStore, type FolderFilter, type FolderSort } from '@/store/ui'
 import type { Folder } from '@/lib/types'
+import { ISSUE_STATES } from '@/lib/status'
 
 export function filterFolders(folders: Folder[], filter: FolderFilter): Folder[] {
-  if (filter === 'issues') return folders.filter((f) => f.state !== 'synced' || f.paused)
+  if (filter === 'issues') return folders.filter((f) => ISSUE_STATES.includes(f.state))
   if (filter === 'paused') return folders.filter((f) => f.paused)
   if (filter === 'syncing') return folders.filter((f) => f.state === 'syncing' || f.state === 'scanning' || f.state === 'preparing')
   return folders

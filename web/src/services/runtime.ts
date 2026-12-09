@@ -75,7 +75,7 @@ export async function disconnectService(): Promise<void> {
 }
 
 export async function refreshService(force = false): Promise<void> {
-  if (!api || !isLive() || useService.getState().status === 'shutdown') return
+  if (!api || !isLive() || (!force && useService.getState().status === 'shutdown')) return
   if (useService.getState().busy && !force) return
   if (refreshPromise) return refreshPromise
   const current = api
@@ -227,12 +227,14 @@ export function saveServiceSettings(draft: Settings, category: string) {
   return runServiceAction('设置已保存到 Syncthing', async (client) => {
     if (category === 'general') {
       await updateConfig(client, (config) => {
-        Object.assign(config.options, {
-          minHomeDiskFree: draft.minHomeDiskFree, urAccepted: draft.urAccepted,
-          autoUpgradeIntervalH: draft.autoUpgrade === 'off' ? 0 : config.options.autoUpgradeIntervalH || 12, upgradeToPreReleases: draft.autoUpgrade === 'candidate',
-        })
+        Object.assign(config.options, { minHomeDiskFree: draft.minHomeDiskFree, urAccepted: draft.urAccepted })
         const self = config.devices.find((d) => d.deviceID === useAppStore.getState().data.id)
         if (self) self.name = draft.deviceName
+      })
+    } else if (category === 'advanced') {
+      await updateConfig(client, (config) => {
+        config.options.autoUpgradeIntervalH = draft.autoUpgrade === 'off' ? 0 : config.options.autoUpgradeIntervalH || 12
+        config.options.upgradeToPreReleases = draft.autoUpgrade === 'candidate'
       })
     } else if (category === 'conn') {
       await client.patch('/rest/config/options', {

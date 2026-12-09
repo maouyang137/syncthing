@@ -79,6 +79,27 @@ afterEach(() => {
 })
 
 describe('folder defaults', () => {
+  it('keeps an untouched embedded form quiet and gates later steps on valid folder identity', () => {
+    const onClose = vi.fn()
+    render(<FolderFormDialog folderId={null} options={{}} embedded onClose={onClose} />)
+    expect(screen.queryByRole('alert')).toBeNull()
+    const shareStep = screen.getByRole('tab', { name: /共享/ }) as HTMLButtonElement
+    expect(shareStep.disabled).toBe(true)
+    const next = screen.getByRole('button', { name: /下一步：选择共享设备/ }) as HTMLButtonElement
+    expect(next.disabled).toBe(true)
+    change('f-id', 'new-folder')
+    change('f-path', '/new-folder')
+    expect(next.disabled).toBe(false)
+    fireEvent.click(next)
+    expect(shareStep.getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: '上一步' }))
+    expect(input('f-id').value).toBe('new-folder')
+    expect(input('f-path').value).toBe('/new-folder')
+    fireEvent.click(screen.getAllByRole('button', { name: '取消' })[0])
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(getData().folders).toHaveLength(0)
+  })
+
   it.each([false, true])('prefills saved configurable fields for defaults editor=%s without identity or sharing', (defaults) => {
     render(<FolderFormDialog folderId={null} options={{ defaults }} onClose={vi.fn()} />)
     expect(input('f-label').value).toBe('')

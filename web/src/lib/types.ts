@@ -255,7 +255,8 @@ export interface Ignored {
 export type ThemeMode = 'light' | 'dark'
 export type UpgradeChannel = 'off' | 'stable' | 'candidate'
 /** 匿名使用报告：0 版本 / -1 未决定 / -2 禁用 */
-export type UsageReportChoice = 0 | -1 | -2
+/** 正数表示接受的报告版本；非正数表示未选择或已拒绝。 */
+export type UsageReportChoice = number
 
 export interface Settings {
   deviceName: string
@@ -330,6 +331,7 @@ export interface SystemInfo {
   adv: AdvancedConfig | null
   firstSync?: { dismissed: boolean }
   urAccepted?: UsageReportChoice
+  urVersionMax?: number
   settings: Settings
   folderDefaults?: Partial<Folder>
   deviceDefaults?: Partial<Device>

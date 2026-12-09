@@ -67,7 +67,7 @@ export interface FolderStatus {
 }
 
 interface Status {
-  myID: string; uptime: number; guiAddressOverridden?: boolean
+  myID: string; uptime: number; guiAddressOverridden?: boolean; urVersionMax?: number
   connectionServiceStatus?: Record<string, { error?: string; wanAddresses?: string[] }>
   discoveryStatus?: Record<string, { error?: string }>
 }
@@ -189,6 +189,7 @@ export async function readSnapshot(api: SyncthingApi, previous?: Snapshot): Prom
   data.id = status.myID
   data.name = config.devices.find((d) => d.deviceID === status.myID)?.name || status.myID.slice(0, 7)
   data.version = version.version
+  data.urVersionMax = status.urVersionMax
   data.codename = version.codename ?? ''
   data.buildDate = version.date ?? ''
   data.uptime = status.uptime

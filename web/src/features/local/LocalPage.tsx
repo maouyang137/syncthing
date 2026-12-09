@@ -3,6 +3,12 @@ import { useEffect, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAppStore, useFolder, useSystem } from '@/store/app'
 import { closeDrawer, getUi, setUi } from '@/store/ui'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/shared/icons'
+import { useServiceAccess } from '@/hooks/useServiceAccess'
+import { rescanAllFolders } from '@/features/folders/actions'
+import { RemoteDevicesStrip } from '@/features/local/RemoteDevicesStrip'
 import { FolderList } from '@/features/local/FolderList'
 import { FirstSyncPanel } from '@/features/local/FirstSyncPanel'
 import { firstSyncState } from '@/features/local/firstSync'
@@ -21,6 +27,8 @@ export function LocalPage() {
 
 function LocalList() {
   const s = useSystem()
+  const navigate = useNavigate()
+  const { offline, canWrite } = useServiceAccess()
   const loading = useAppStore((st) => st.loading) === 'list'
   const guide = loading ? null : firstSyncState(s)
   const hideOverview = guide?.hideOverview ?? false
@@ -35,9 +43,7 @@ function LocalList() {
     const main = scroller()
     if (!main) return
     main.scrollTop = back.top
-    const opener = document.querySelector<HTMLElement>(
-      `#folder-results [data-id="${back.id}"], #devcard [data-act="open-folder"][data-id="${back.id}"]`,
-    )
+    const opener = document.querySelector<HTMLElement>(`#folder-results [data-id="${CSS.escape(back.id)}"] [data-folder-open]`)
     ;(opener ?? main).focus({ preventScroll: true })
   }, [])
 
@@ -50,6 +56,10 @@ function LocalList() {
 
   return (
     <>
+      <PageHeader title="同步概览" description={offline ? '显示上次同步状态' : '管理这台设备的同步文件夹'} actions={<>
+        <Button variant="secondary" disabled={!canWrite} onClick={rescanAllFolders}><Icon name="refresh" />重新扫描</Button>
+        <Button disabled={!canWrite} onClick={() => navigate('/folders/new')}><Icon name="plus" />添加文件夹</Button>
+      </>} />
       {guide && <FirstSyncPanel info={guide} />}
       {!hideOverview && (
         <div id="devcard">
@@ -57,6 +67,7 @@ function LocalList() {
         </div>
       )}
       {!hideOverview && <FolderList />}
+      {!hideOverview && <RemoteDevicesStrip />}
     </>
   )
 }
@@ -81,5 +92,5 @@ function LocalInside({ folderId }: { folderId: string }) {
   }, [folderId])
 
   if (!folder) return null
-  return <FolderInsideView folderId={folderId} />
+  return <FolderInsideView key={folderId} folderId={folderId} />
 }

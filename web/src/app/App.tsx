@@ -1,6 +1,6 @@
 /* 应用根：登录态判断、主题 / 场景标记的全局副作用、演示用的定时器 */
 import { useEffect } from 'react'
-import { HashRouter, useNavigate } from 'react-router-dom'
+import { createHashRouter, RouterProvider, useNavigate } from 'react-router-dom'
 import { addLog, mutate, useIsLive, useLoggedIn, useScenario } from '@/store/app'
 import { setNavigator } from '@/app/navigation'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -92,7 +92,7 @@ function Root() {
   return (
     <>
       {loggedIn ? (
-        <div className="app">
+        <div className="app workspace-frame">
           <Sidebar />
           <AppShell />
         </div>
@@ -112,13 +112,11 @@ function Root() {
   )
 }
 
+const router = createHashRouter([{
+  path: '*',
+  element: <><Navigator /><Root /></>,
+}])
+
 export function App() {
-  return (
-    <TooltipProvider delayDuration={300}>
-      <HashRouter>
-        <Navigator />
-        <Root />
-      </HashRouter>
-    </TooltipProvider>
-  )
+  return <TooltipProvider delayDuration={300}><RouterProvider router={router} /></TooltipProvider>
 }
