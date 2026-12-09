@@ -26,6 +26,11 @@ export default defineConfig(() => ({
     strictPort: true,
     host: host || false,
     proxy: {
+      '/manager-api': {
+        target: process.env.SYNCTHING_MANAGER_URL || 'http://127.0.0.1:18484',
+        changeOrigin: true,
+        rewrite: (url) => url.replace(/^\/manager-api/, ''),
+      },
       '/syncthing-api/rest/': {
         target: syncthingTarget,
         changeOrigin: true,

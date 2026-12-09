@@ -1,6 +1,5 @@
-import { invoke } from '@tauri-apps/api/core'
-import { isTauri } from '@/lib/env'
 import { normalizeUrl, type Connection } from './connection'
+import { ManagementError, managementRequest } from './management'
 
 export class ApiError extends Error {
   readonly status: number
@@ -14,8 +13,8 @@ export class ApiError extends Error {
 export class SyncthingApi {
   readonly connection: Connection
   constructor(connection: Connection) {
-    this.connection = { url: normalizeUrl(connection.url), apiKey: connection.apiKey.trim() }
-    if (!this.connection.apiKey || /[\r\n]/.test(this.connection.apiKey)) throw new Error('请输入有效的 API Key')
+    this.connection = { url: normalizeUrl(connection.url), apiKey: connection.apiKey.trim(), managed: connection.managed, instanceId: connection.instanceId }
+    if ((!this.connection.apiKey && !connection.managed) || /[\r\n]/.test(this.connection.apiKey)) throw new Error('请输入有效的 API Key')
   }
 
   async request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -26,10 +25,8 @@ export class SyncthingApi {
     let text: string
     let usingDevProxy = false
     try {
-      if (isTauri) {
-        const response = await invoke<{ status: number; body: string }>('syncthing_request', {
-          connection: this.connection, path, method, body: body === undefined ? null : JSON.stringify(body),
-        })
+      if (this.connection.managed) {
+        const response = await managementRequest<{ status: number; body: string }>('/service/request', 'POST', { path, method, body, instanceId: this.connection.instanceId })
         status = response.status
         text = response.body
       } else {
@@ -48,14 +45,15 @@ export class SyncthingApi {
         status = response.status
         text = await response.text()
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof ManagementError) throw new ApiError(error.message, error.status)
       throw new ApiError('无法连接 Syncthing。请检查服务地址、服务是否启动及 HTTPS 证书；浏览器开发预览请检查代理配置。')
     }
     if (usingDevProxy && status === 502) {
       throw new ApiError(`开发预览无法连接 Syncthing（502）。请先启动 Syncthing，再确认 ${this.connection.url} 能打开管理界面。`, status)
     }
     if (status < 200 || status >= 300) {
-      const detail = text.replaceAll(this.connection.apiKey, '[REDACTED]').slice(0, 240)
+      const detail = (this.connection.apiKey ? text.replaceAll(this.connection.apiKey, '[REDACTED]') : text).slice(0, 240)
       throw new ApiError(status === 401 || status === 403
         ? '认证失败，请检查 API Key 是否正确'
         : `Syncthing 请求失败（${status}）${detail ? '：' + detail : ''}`, status)

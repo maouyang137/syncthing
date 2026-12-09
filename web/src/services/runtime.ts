@@ -4,7 +4,7 @@ import { isLive, useAppStore } from '@/store/app'
 import { toast } from '@/store/ui'
 import type { Device, Folder, Settings } from '@/lib/types'
 import { ApiError, folderQuery, SyncthingApi } from './api'
-import { forgetConnection, loadConnection, saveConnection, type Connection } from './connection'
+import type { Connection } from './connection'
 import { readSnapshot, type ApiConfig, type Snapshot } from './model'
 
 interface ServiceState {
@@ -20,12 +20,20 @@ let api: SyncthingApi | null = null
 let snapshot: Snapshot | undefined
 let session = 0
 let refreshPromise: Promise<void> | null = null
-let bootPromise: Promise<void> | null = null
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试'
 export const serviceUrl = () => api?.connection.url || ''
 
-export async function connectService(connection: Connection, remember: boolean, persist = true): Promise<void> {
+/** End a REST connection without ending the management account session. */
+export function resetService(status: ServiceState['status'] = 'disconnected') {
+  session++
+  api = null
+  snapshot = undefined
+  useService.setState({ ready: true, status, error: '', busy: false, lastSuccess: '' })
+  useAppStore.setState({ data: emptySystem() })
+}
+
+export async function connectService(connection: Connection): Promise<void> {
   const token = ++session
   api = null
   snapshot = undefined
@@ -33,8 +41,6 @@ export async function connectService(connection: Connection, remember: boolean, 
   try {
     const candidate = new SyncthingApi(connection)
     const next = await readSnapshot(candidate)
-    if (token !== session) return
-    if (persist) await saveConnection(candidate.connection, remember)
     if (token !== session) return
     api = candidate
     snapshot = next
@@ -44,34 +50,6 @@ export async function connectService(connection: Connection, remember: boolean, 
     if (token === session) useService.setState({ status: 'disconnected', error: errorText(error) })
     throw error
   }
-}
-
-export function initializeService(): Promise<void> {
-  if (!isLive()) return Promise.resolve()
-  if (bootPromise) return bootPromise
-  bootPromise = (async () => {
-    let saved: Connection | null = null
-    try {
-      saved = await loadConnection()
-      if (saved) await connectService(saved, true, false)
-    } catch (error) {
-      useService.setState({ error: errorText(error) })
-      if (saved) {
-        api = new SyncthingApi(saved)
-        useService.setState({ status: 'offline' })
-      }
-    } finally { useService.setState({ ready: true }) }
-  })()
-  return bootPromise
-}
-
-export async function disconnectService(): Promise<void> {
-  await forgetConnection()
-  session++
-  api = null
-  snapshot = undefined
-  useService.setState({ status: 'disconnected', error: '', busy: false, lastSuccess: '' })
-  useAppStore.setState({ loggedIn: false, data: emptySystem() })
 }
 
 export async function refreshService(force = false): Promise<void> {
@@ -120,7 +98,7 @@ export async function runServiceAction(label: string, action: (client: Syncthing
     return true
   } catch (error) {
     if (token !== session) return false
-    toast(errorText(error))
+    toast(errorText(error), undefined, 'error')
     if (error instanceof ApiError && (!error.status || error.status === 401 || error.status === 403)) {
       useService.setState({ status: 'offline', error: errorText(error) })
     }

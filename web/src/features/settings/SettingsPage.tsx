@@ -19,7 +19,7 @@ import { UpgradePane } from './UpgradePane'
 import type { PaneProps } from './parts'
 
 const CATEGORIES: { id: SettingsCat; label: string }[] = [
-  { id: 'general', label: '通用' }, { id: 'conn', label: '连接' },
+  { id: 'general', label: '通用' }, { id: 'conn', label: '同步网络' },
   { id: 'defaults', label: '默认配置' }, { id: 'advanced', label: '高级' },
 ]
 const ADVANCED_LINKS = [
@@ -48,9 +48,10 @@ export function SettingsPage() {
   }, [settings, dirty])
   useEffect(() => {
     if (!dirty) return
-    const beforeUnload = (event: BeforeUnloadEvent) => event.preventDefault()
+    const beforeUnload = (event: Event) => event.preventDefault()
     window.addEventListener('beforeunload', beforeUnload)
-    return () => window.removeEventListener('beforeunload', beforeUnload)
+    window.addEventListener('before-instance-switch', beforeUnload)
+    return () => { window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('before-instance-switch', beforeUnload) }
   }, [dirty])
   const patch: PaneProps['patch'] = (recipe) => {
     const next = structuredClone(draft)
@@ -85,7 +86,7 @@ export function SettingsPage() {
   const tab = ADVANCED_LINKS.some(({ id }) => id === active) ? 'advanced' : active
   return (
     <section className="section settings-page">
-      <PageHeader title="设置" description="管理当前 Syncthing 服务的配置" />
+      <PageHeader title="实例设置" description="管理当前服务实例的 Syncthing 配置" />
       <div className="settings-tabs" role="tablist" aria-label="设置分类">
         {CATEGORIES.map(({ id, label }) => (
           <button type="button" role="tab" key={id} aria-selected={id === tab} onClick={() => navigate(`/settings/${id}`)}>{label}</button>

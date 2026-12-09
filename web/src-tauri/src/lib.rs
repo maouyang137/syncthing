@@ -1,5 +1,23 @@
+use tauri::Manager as _;
 use tauri_plugin_dialog::DialogExt;
 mod connection;
+mod manager;
+
+#[tauri::command]
+async fn manager_request(
+    manager: tauri::State<'_, manager::SharedManager>,
+    path: String,
+    method: String,
+    body: serde_json::Value,
+    token: String,
+) -> Result<connection::ApiResponse, String> {
+    let manager = manager.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        manager::request(&manager, &path, &method, body, &token)
+    })
+    .await
+    .map_err(|_| "管理后台请求失败".into())
+}
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,17 +62,42 @@ async fn save_text_export(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    let argument = |name: &str| {
+        args.windows(2)
+            .find(|pair| pair[0] == name)
+            .map(|pair| pair[1].clone())
+    };
+    let engine = std::env::current_exe()
+        .expect("application path")
+        .with_file_name(if cfg!(windows) {
+            "syncthing-engine.exe"
+        } else {
+            "syncthing-engine"
+        });
+    if let Some(address) = argument("--manager-http") {
+        let home =
+            argument("--manager-home").expect("--manager-home is required for browser development");
+        let backend = manager::Manager::new(home.into(), engine);
+        if let Err(error) =
+            manager::serve_http(backend, address.parse().expect("loopback socket address"))
+        {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     tauri::Builder::default()
+        .setup(move |app| {
+            let home = app.path().app_config_dir()?;
+            app.manage(manager::Manager::new(home, engine));
+            Ok(())
+        })
         // 选择文件夹路径与导出保存位置
         .plugin(tauri_plugin_dialog::init())
         // 用系统默认程序打开外部链接（文档、论坛、源代码等）
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![
-            save_text_export,
-            connection::syncthing_request,
-            connection::load_connection,
-            connection::save_connection,
-        ])
+        .invoke_handler(tauri::generate_handler![save_text_export, manager_request,])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
 }

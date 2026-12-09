@@ -67,7 +67,7 @@ afterAll(async () => {
 it('persists client configuration, scans real files and synchronizes two isolated engines through the application service layer', async () => {
   const a = await startNode('a')
   const b = await startNode('b')
-  await connectService(a.api.connection, false, false)
+  await connectService(a.api.connection)
   const aId = getData().id
   const bId = (await b.api.get<{ myID: string }>('/rest/system/status')).myID
   expect(aId).not.toBe(bId)
@@ -126,7 +126,7 @@ it('persists client configuration, scans real files and synchronizes two isolate
   expect(await setDevicePaused(false, bId)).toBe(true)
 
   // Reconnect with a new client: authoritative configuration was saved by Syncthing.
-  await connectService(a.api.connection, false, false)
+  await connectService(a.api.connection)
   expect(getData().folders[0].label).toBe('验收同步')
   expect(getData().name).toBe('验收实例 A')
   expect(getData().limitDown).toBe(1024)

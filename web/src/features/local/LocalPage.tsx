@@ -56,7 +56,7 @@ function LocalList() {
 
   return (
     <>
-      <PageHeader title="同步概览" description={offline ? '显示上次同步状态' : '管理这台设备的同步文件夹'} actions={<>
+      <PageHeader title="同步概览" description={offline ? '显示上次同步状态' : `${s.name || '当前实例'}的同步状态`} actions={<>
         <Button variant="secondary" disabled={!canWrite} onClick={rescanAllFolders}><Icon name="refresh" />重新扫描</Button>
         <Button disabled={!canWrite} onClick={() => navigate('/folders/new')}><Icon name="plus" />添加文件夹</Button>
       </>} />

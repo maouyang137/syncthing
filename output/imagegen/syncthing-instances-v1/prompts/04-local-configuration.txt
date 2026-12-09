@@ -1,0 +1,14 @@
+Use case: ui-mockup
+Asset type: One high fidelity 1536x1024 Chinese desktop Syncthing product screenshot, screen 4 in the same multi-instance series.
+Primary request: Reposition "本机" as a subordinate local-service configuration page. The active managed instance is REMOTE "家庭 NAS", while this separate bottom application tool configures only Syncthing running on the current Windows computer. Clearly communicate those different scopes without a warning-heavy or technical-looking interface.
+Visual language: the same quiet established app: #F3F5F4 outer, #FDFEFD main, #F8FAF9 sidebar, #E1E7E3 fine borders, #202B25 dark ink, #66736B secondary, #238568 green actions, pale green selected nav. Blue circular sync icon and "Syncthing". Chinese sans similar Noto Sans SC, Inter Latin. 24px outer margin, 22px app radius, 260px sidebar, 32px content padding, 28px title and 15px body, 42px buttons. High legibility, fine outlined icons.
+Sidebar common layout: brand; "工作空间" caption and "服务实例" item. Divider and caption "当前实例 · 家庭 NAS"; menu "同步概览", "文件夹", "对端设备", "日志", "实例设置". Bottom section caption "应用", selected item "本机" with monitor outline icon, next "帮助". Footer "admin" and "退出登录". Only 本机 in the lower app group is highlighted; it is not the primary workspace menu.
+Topbar remains current context "当前实例" "家庭 NAS", "https://nas.home.example:8384", green dot "已连接", right "切换实例" outlined button, bell, divider. This explicitly proves local configuration does not silently switch the current managed service.
+Main: breadcrumb "应用 / 本机". Page title "本机". Clear 1-line description "配置这台电脑上的 Syncthing 服务，不随当前实例切换。" Then a compact readable local status header on one flat surface, not a hero metric: laptop outline icon, bold "工作电脑", green dot "运行中", smaller "http://127.0.0.1:8384". Right two secondary outlined actions "重启" and "停止服务"; stopping uses restrained muted-danger text.
+Below a straightforward local information/configuration form max width 760px. Section heading "本机实例信息". Three aligned field groups:
+"设备名称" input "工作电脑".
+"管理地址" input "http://127.0.0.1:8384", helper "本机服务的 Web 管理地址".
+"配置目录" input "C:/Users/admin/AppData/Local/Syncthing" and small outlined "浏览" button.
+Then a read-only row "程序版本" with "Syncthing v2.0.0" and secondary action "显示设备 ID". Do not show or expose API Key.
+Separate footer with left text link "在服务实例中查看" and right primary "保存更改". Enough whitespace for calm hierarchy. No extra service list, no remote-service credentials form, no cloud quotas, no invented startup automation toggles.
+Constraints: Exact text and scope matter: NAS stays current at top, local WORK COMPUTER is the configuration subject only in main content. Do not label current workspace 本机; do not select 本机 in main workspace group. No colored side stripe, no giant diagram, no marketing, no mock hardware frame, no watermark. Render a single complete desktop application screenshot.

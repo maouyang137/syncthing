@@ -70,7 +70,7 @@ export function FolderInsideView({ folderId }: { folderId: string }) {
     }
   }
   return <div className="detail-page folder-detail">
-    <nav aria-label="面包屑" className="breadcrumbs"><button onClick={() => navigate('/')}>本机</button><span>/</span><span>{folder.label || folder.id}</span></nav>
+    <nav aria-label="面包屑" className="breadcrumbs"><button onClick={() => navigate(live ? '/folders' : '/')}>{live ? '文件夹' : '本机'}</button><span>/</span><span>{folder.label || folder.id}</span></nav>
     <header className="detail-heading"><FolderIllustration /><div className="detail-identity"><h1>{folder.label || folder.id} <span className={`detail-status ${offline ? 'is-historical' : `tone-${word.tone}`}`}><Icon name={offline ? 'clock' : folder.paused ? 'pause' : folder.state === 'synced' ? 'check' : 'refresh'} />{offline ? '上次：' : ''}{word.text}</span></h1><p>{FOLDER_TYPES[folder.type]} · 共享给 {shares.length} 台设备</p></div><div className="page-actions"><Button variant="secondary" disabled={!canWrite || folder.paused} onClick={() => rescanFolder(folderId)}><Icon name="refresh" />重新扫描</Button><Button variant="secondary" disabled={!canWrite} onClick={() => pauseFolder(folderId, !folder.paused)}><Icon name={folder.paused ? 'play' : 'pause'} />{folder.paused ? '恢复' : '暂停'}</Button><Button disabled={!canWrite} onClick={edit}><Icon name="edit" />编辑文件夹</Button></div></header>
     <UnderlineTabs
       value={tab}

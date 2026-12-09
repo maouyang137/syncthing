@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
-    "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build"
+    "beforeDevCommand": "npm run prepare:engine && npm run dev:ui",
+    "beforeBuildCommand": "npm run prepare:engine && npm run build"
   },
   "app": {
     "windows": [
@@ -29,6 +29,7 @@
   },
   "bundle": {
     "active": true,
+    "externalBin": ["binaries/syncthing-engine"],
     "useLocalToolsDir": true,
     "targets": "all",
     "icon": [

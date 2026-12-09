@@ -1,7 +1,7 @@
 /* 远程设备页：设备列表（/devices）与设备二级视图（/device/:deviceId）共用一个组件 */
 import { useEffect, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useAppStore, useDevice, useSystem } from '@/store/app'
+import { useAppStore, useDevice, useIsLive, useSystem } from '@/store/app'
 import { pushDialog } from '@/store/ui'
 import { FIRST_SYNC_BUTTON, dismissFirstSync, firstSyncState, type FirstSyncInfo } from '@/features/local/firstSync'
 import { Button } from '@/components/ui/button'
@@ -62,28 +62,29 @@ function DevicesListView() {
 /** 一台远程设备都没有时的空状态 */
 function DevicesEmpty() {
   const s = useSystem()
+  const live = useIsLive()
   const { canWrite } = useServiceAccess()
   return (
     <section
       data-center-main
       aria-labelledby="device-empty-title"
-      className="flex min-h-[min(40vh,320px)] flex-col items-center justify-center gap-3 rounded-lg border border-border bg-surface px-4 py-8 text-center text-muted-foreground"
+      className="devices-empty flex min-h-[min(40vh,320px)] flex-col items-center justify-center gap-3 rounded-lg border border-border bg-surface px-4 py-8 text-center text-muted-foreground"
     >
       <span className="flex size-12 items-center justify-center rounded-lg bg-surface-3 text-foreground-2">
         <Icon name="devices" className="size-6" />
       </span>
       <h2 id="device-empty-title" className="text-foreground">
-        暂无远程设备
+        {live ? '暂无对端设备' : '暂无远程设备'}
       </h2>
-      <p className="max-w-[48ch] text-foreground-2">用对方的设备 ID 添加；对方也需要添加本机。</p>
+      <p className="max-w-[48ch] text-foreground-2">{live ? '用对方的设备 ID 添加同步伙伴；对方也需要添加当前实例。' : '用对方的设备 ID 添加；对方也需要添加本机。'}</p>
       <div className="mt-2 flex flex-wrap justify-center gap-2">
         <Button className={FIRST_SYNC_BUTTON} disabled={!canWrite} onClick={() => addDevice(!!s.firstSync && s.devices.length === 0)}>
           {/* 原型 .device-empty .btn .od-icon 固定 16px */}
           <Icon name="plus" className="size-4" />
-          添加远程设备
+          {live ? '添加对端设备' : '添加远程设备'}
         </Button>
         <Button variant="secondary" className={FIRST_SYNC_BUTTON} onClick={() => pushDialog({ kind: 'show-id' })}>
-          显示本机 ID
+          {live ? '显示实例 ID' : '显示本机 ID'}
         </Button>
       </div>
     </section>

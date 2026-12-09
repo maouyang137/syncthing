@@ -69,6 +69,7 @@ export type DialogInit = Omit<DialogEntry, 'id'> | { kind: 'confirm'; opts: Conf
 export interface ToastItem {
   id: number
   message: string
+  type: 'info' | 'error'
   action?: { label: string; run: () => void }
 }
 
@@ -175,13 +176,13 @@ export function closeDrawer() {
 let toastSeq = 0
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
-export function toast(message: string, action?: ToastItem['action']) {
-  const item: ToastItem = { id: ++toastSeq, message, action }
+export function toast(message: string, action?: ToastItem['action'], type: ToastItem['type'] = 'info') {
+  const item: ToastItem = { id: ++toastSeq, message, action, type }
   useUiStore.setState({ toast: item })
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => {
     useUiStore.setState((s) => (s.toast?.id === item.id ? { toast: null } : {}))
-  }, action ? 5000 : 2600)
+  }, action ? 5000 : type === 'error' ? 4200 : 2600)
 }
 
 export function dismissToast() {

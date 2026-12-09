@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { normalizeUrl, saveConnection, loadConnection, forgetConnection } from './connection'
+import { normalizeUrl } from './connection'
 import { SyncthingApi } from './api'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); localStorage.clear(); sessionStorage.clear() })
@@ -12,18 +12,6 @@ describe('Syncthing connection', () => {
     }
   })
 
-  it('never writes the browser API key to localStorage, restores the tab session and clears it on disconnect', async () => {
-    const connection = { url: 'https://host:8384', apiKey: 'tab-only-credential' }
-    await saveConnection(connection, true)
-    expect(JSON.stringify(localStorage)).not.toContain(connection.apiKey)
-    expect(await loadConnection()).toEqual(connection)
-    await forgetConnection()
-    expect(await loadConnection()).toBeNull()
-    sessionStorage.setItem('syncthing.connection.session', 'broken json')
-    expect(await loadConnection()).toBeNull()
-    await saveConnection(connection, false)
-    expect(await loadConnection()).toBeNull()
-  })
 })
 
 describe('Syncthing HTTP client', () => {

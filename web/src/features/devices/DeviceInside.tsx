@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useFolders } from '@/store/app'
+import { useFolders, useIsLive } from '@/store/app'
 import { pushDialog, useUiStore } from '@/store/ui'
 import { COMPRESSION, CONN_TYPES } from '@/lib/labels'
 import { fmtBytes, fmtRate, shortId } from '@/lib/format'
@@ -15,6 +15,7 @@ import { pauseDevice } from './actions'
 
 export function DeviceInside({ device }: { device: Device }) {
   const navigate = useNavigate()
+  const live = useIsLive()
   const folders = useFolders()
   const unit = useUiStore((state) => state.unit)
   const { offline, canWrite } = useServiceAccess()
@@ -23,7 +24,7 @@ export function DeviceInside({ device }: { device: Device }) {
   const shared = device.folders.map((folderId) => folders.find((folder) => folder.id === folderId)).filter((folder): folder is Folder => !!folder)
   const edit = () => pushDialog({ kind: 'device-form', deviceId: device.id, options: {} })
   return <div className="detail-page device-detail">
-    <nav aria-label="面包屑" className="breadcrumbs"><button onClick={() => navigate('/devices')}>远程设备</button><span>/</span><span>{device.name || shortId(device.id)}</span></nav>
+    <nav aria-label="面包屑" className="breadcrumbs"><button onClick={() => navigate('/devices')}>{live ? '对端设备' : '远程设备'}</button><span>/</span><span>{device.name || shortId(device.id)}</span></nav>
     <header className="detail-heading device-detail-heading"><DeviceIllustration kind={device.kind} /><div className="detail-identity"><h1>{device.name || shortId(device.id)} <span className={`status-pill ${online ? 'tone-ok' : ''}`}>{offline ? '上次：' : ''}{device.paused ? '已暂停' : isDeviceOnline(device) ? '在线' : '离线'}</span></h1><p>{shortId(device.id)} <span>·</span> <button className="text-link" onClick={() => pushDialog({ kind: 'show-id', target: device.id })}>显示完整 ID</button></p></div><div className="page-actions"><Button variant="secondary" disabled={!canWrite} onClick={() => pauseDevice(device.id, !device.paused)}><Icon name={device.paused ? 'play' : 'pause'} />{device.paused ? '恢复设备' : '暂停设备'}</Button><Button disabled={!canWrite} onClick={edit}><Icon name="edit" />编辑设备</Button></div></header>
     <UnderlineTabs value={tab} onValueChange={setTab} label="设备详情" className="page-tabs" tabs={[{ value: 'folders', label: '共享文件夹' }, { value: 'connection', label: '连接信息' }]} />
     <div className="device-connection-summary"><span><Icon name="network" />{online ? CONN_TYPES[device.connType || 'tcp-lan'] : device.paused ? '已暂停' : '未连接'}</span><span><Icon name="lan" />{online ? device.address || '—' : '—'}</span><span><Icon name="download" />接收 {online ? fmtRate(device.rateDown, unit) : '—'}</span><span><Icon name="upload" />发送 {online ? fmtRate(device.rateUp, unit) : '—'}</span></div>

@@ -1,4 +1,5 @@
 import { pushDialog } from '@/store/ui'
+import { Link } from 'react-router-dom'
 import { useAppStore, useIsLive } from '@/store/app'
 import { nativeGuiUrl } from '@/services/runtime'
 import { ExternalLink } from '@/components/shared/ExternalLink'
@@ -17,7 +18,7 @@ export function GeneralPane({ draft, patch }: PaneProps) {
   const nativeSettings = nativeGuiUrl() || 'https://docs.syncthing.net/users/config.html'
   return (
     <>
-      <SetCard title="本机">
+      <SetCard title="当前实例">
         <SetRow label="设备名" htmlFor="set-device-name">
           <Input id="set-device-name" value={draft.deviceName} placeholder="留空使用主机名" onChange={(event) => patch((settings) => { settings.deviceName = event.target.value })} />
         </SetRow>
@@ -47,10 +48,9 @@ export function GeneralPane({ draft, patch }: PaneProps) {
             {!live && <button type="button" className="text-link" onClick={() => pushDialog({ kind: 'report' })}>预览报告</button>}
           </div>
         </SetRow>
-        <SetRow label="API 密钥">
+        <SetRow label={live ? '服务连接' : 'API 密钥'}>
           <div className="settings-key">
-            <Input readOnly type="password" aria-label="API 密钥" value={draft.apiKey} />
-            <ExternalLink href={nativeSettings} className="text-link">在原生界面中管理</ExternalLink>
+            {live ? <Link to="/instances" className="text-link">管理服务实例与地址</Link> : <><Input readOnly type="password" aria-label="API 密钥" value={draft.apiKey} /><ExternalLink href={nativeSettings} className="text-link">在原生界面中管理</ExternalLink></>}
           </div>
         </SetRow>
       </SetCard>

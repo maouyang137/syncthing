@@ -11,11 +11,21 @@ import { HelpPage } from '@/features/help/HelpPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { ConnectionBanner } from '@/features/connection/ConnectionBanner'
 import { FolderFormPage } from '@/features/folder-form/FolderFormDialog'
+import { ServiceConnectionPage } from '@/features/settings/ServiceConnectionPage'
+import { LocalConfigPage } from '@/features/local/LocalConfigPage'
+import { FoldersPage } from '@/features/local/FoldersPage'
+import { InstancesPage } from '@/features/instances/InstancesPage'
+import { InstanceFormPage } from '@/features/instances/InstanceFormPage'
+import { useIsLive } from '@/store/app'
+import { useInstances } from '@/services/instances'
 
 export function AppShell() {
   const { pathname } = useLocation()
   const mainRef = useRef<HTMLElement>(null)
   const collapsed = useSidebarCollapsed()
+  const live = useIsLive()
+  const { ready: instancesReady, activeId } = useInstances()
+  const needsInstance = live && instancesReady && !activeId && !pathname.startsWith('/instances') && pathname !== '/local-service' && pathname !== '/help'
 
   // 折叠状态写到 <html> 上，布局、角标、提示都由 CSS 据此切换
   useEffect(() => {
@@ -49,20 +59,26 @@ export function AppShell() {
           </section>
         )}
       >
-        <Routes>
+        {needsInstance ? <Navigate to="/instances" replace /> : <Routes>
           {/* 二级视图（/folder/:id、/device/:id）仍属于各自的列表页 */}
           <Route path="/" element={<LocalPage />} />
           <Route path="/folders/new" element={<FolderFormPage />} />
           <Route path="/folder/:folderId" element={<LocalPage />} />
+          <Route path="/folders" element={<FoldersPage />} />
           <Route path="/devices" element={<DevicesPage />} />
           <Route path="/device/:deviceId" element={<DevicesPage />} />
           <Route path="/logs" element={<LogsPage />} />
           <Route path="/help" element={<HelpPage />} />
+          <Route path="/instances" element={<InstancesPage />} />
+          <Route path="/instances/new" element={<InstanceFormPage />} />
+          <Route path="/instances/:instanceId/edit" element={<InstanceFormPage />} />
+          <Route path="/local-service" element={<LocalConfigPage />} />
           <Route path="/settings" element={<Navigate to="/settings/general" replace />} />
+          <Route path="/settings/service" element={<ServiceConnectionPage />} />
           <Route path="/settings/:cat" element={<SettingsPage />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        </Routes>}
       </ErrorBoundary>
     </main>
   )

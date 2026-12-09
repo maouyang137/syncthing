@@ -5,7 +5,10 @@
   "description": "Syncthing 管理界面桌面应用（React + Vite + shadcn + Tauri）",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node tools/dev.mjs",
+    "dev:ui": "vite",
+    "prepare:engine": "node tools/prepare-engine.mjs",
+    "manager:build": "npm run prepare:engine && cargo build --release --manifest-path src-tauri/Cargo.toml",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

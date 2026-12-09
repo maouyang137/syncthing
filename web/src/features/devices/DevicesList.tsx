@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useSystem } from '@/store/app'
+import { useIsLive, useSystem } from '@/store/app'
 import { pushDialog, setUi, useUiStore, type DeviceFilter } from '@/store/ui'
 import { CONN_TYPES } from '@/lib/labels'
 import { fmtRate, shortId } from '@/lib/format'
@@ -17,6 +17,7 @@ import { addDevice, pauseAllDevices, pauseDevice, resumeAllDevices } from './act
 
 export function DevicesList() {
   const system = useSystem()
+  const live = useIsLive()
   const navigate = useNavigate()
   const filter = useUiStore((state) => state.deviceFilter)
   const view = useUiStore((state) => state.deviceView)
@@ -36,7 +37,7 @@ export function DevicesList() {
     { value: 'paused', label: '已暂停', count: system.devices.filter((device) => device.paused).length },
   ]
   return <>
-    <PageHeader title="远程设备" description="管理与你共享文件夹的设备" actions={<><Button variant="secondary" onClick={() => pushDialog({ kind: 'show-id' })}><Icon name="qrId" />显示本机 ID</Button><Button disabled={!canWrite} onClick={() => addDevice(!!system.firstSync)}><Icon name="plus" />添加设备</Button></>} />
+    <PageHeader title={live ? '对端设备' : '远程设备'} description="管理与当前实例共享文件夹的同步伙伴" actions={<><Button variant="secondary" onClick={() => pushDialog({ kind: 'show-id' })}><Icon name="qrId" />{live ? '显示实例 ID' : '显示本机 ID'}</Button><Button disabled={!canWrite} onClick={() => addDevice(!!system.firstSync)}><Icon name="plus" />添加设备</Button></>} />
     <p className="device-summary">
       {system.devices.length} 台设备 · {offline ? '上次：' : ''}{online} 台在线 · {filters[2].count} 台离线
       {filters[3].count > 0 && ` · ${filters[3].count} 台暂停`}

@@ -1,13 +1,12 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::time::Duration;
-use tauri::Manager;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Connection {
-    url: String,
-    api_key: String,
+    pub url: String,
+    pub api_key: String,
 }
 
 fn base_url(connection: &Connection) -> Result<reqwest::Url, String> {
@@ -29,14 +28,22 @@ fn base_url(connection: &Connection) -> Result<reqwest::Url, String> {
     Ok(url)
 }
 
-#[derive(Serialize)]
-pub struct ApiResponse {
-    status: u16,
-    body: String,
+pub(crate) fn normalize_connection(mut connection: Connection) -> Result<Connection, String> {
+    connection.url = base_url(&connection)?
+        .as_str()
+        .trim_end_matches('/')
+        .to_owned();
+    connection.api_key = connection.api_key.trim().to_owned();
+    Ok(connection)
 }
 
-#[tauri::command]
-pub async fn syncthing_request(
+#[derive(Serialize)]
+pub struct ApiResponse {
+    pub status: u16,
+    pub body: String,
+}
+
+pub fn syncthing_request(
     connection: Connection,
     path: String,
     method: String,
@@ -56,7 +63,8 @@ pub async fn syncthing_request(
     let url = base_url(&connection)?
         .join(path.trim_start_matches('/'))
         .map_err(|_| "API 地址无效")?;
-    let client = reqwest::Client::builder()
+    let client = reqwest::blocking::Client::builder()
+        .no_proxy()
         .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -71,13 +79,9 @@ pub async fn syncthing_request(
     }
     let response = request
         .send()
-        .await
         .map_err(|_| "无法连接 Syncthing，请检查地址与证书")?;
     let status = response.status().as_u16();
-    let body = response
-        .text()
-        .await
-        .map_err(|_| "无法读取 Syncthing 响应")?;
+    let body = response.text().map_err(|_| "无法读取 Syncthing 响应")?;
     Ok(ApiResponse { status, body })
 }
 
@@ -137,17 +141,7 @@ fn protect(_bytes: &[u8], _encrypt: bool) -> Result<Vec<u8>, String> {
     Err("此平台尚未支持安全保存密钥，请取消记住连接".into())
 }
 
-#[tauri::command]
-pub fn load_connection(app: tauri::AppHandle) -> Result<Option<Connection>, String> {
-    let path = app
-        .path()
-        .app_config_dir()
-        .map_err(|_| "无法定位配置目录")?
-        .join("connection.bin");
-    read_connection_file(&path)
-}
-
-fn read_connection_file(path: &Path) -> Result<Option<Connection>, String> {
+pub(crate) fn read_connection_file(path: &Path) -> Result<Option<Connection>, String> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -159,20 +153,10 @@ fn read_connection_file(path: &Path) -> Result<Option<Connection>, String> {
     Ok(Some(connection))
 }
 
-#[tauri::command]
-pub fn save_connection(
-    app: tauri::AppHandle,
+pub(crate) fn write_connection_file(
+    path: &Path,
     connection: Option<Connection>,
 ) -> Result<(), String> {
-    let dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|_| "无法定位配置目录")?;
-    let path = dir.join("connection.bin");
-    write_connection_file(&path, connection)
-}
-
-fn write_connection_file(path: &Path, connection: Option<Connection>) -> Result<(), String> {
     let Some(connection) = connection else {
         return match std::fs::remove_file(path) {
             Ok(()) => Ok(()),
@@ -201,14 +185,13 @@ mod tests {
             url: std::env::var("SYNCTHING_TEST_URL").expect("SYNCTHING_TEST_URL"),
             api_key: std::env::var("SYNCTHING_TEST_API_KEY").expect("SYNCTHING_TEST_API_KEY"),
         };
-        tauri::async_runtime::block_on(async {
+        {
             let result = syncthing_request(
                 connection.clone(),
                 "/rest/system/status".into(),
                 "GET".into(),
                 None,
             )
-            .await
             .unwrap();
             assert_eq!(result.status, 200);
             let status: serde_json::Value = serde_json::from_str(&result.body).unwrap();
@@ -217,11 +200,10 @@ mod tests {
                 api_key: "wrong-test-key".into(),
                 ..connection
             };
-            let result = syncthing_request(wrong, "/rest/system/status".into(), "GET".into(), None)
-                .await
-                .unwrap();
+            let result =
+                syncthing_request(wrong, "/rest/system/status".into(), "GET".into(), None).unwrap();
             assert_eq!(result.status, 403);
-        });
+        }
     }
 
     #[test]

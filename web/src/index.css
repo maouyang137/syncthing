@@ -477,9 +477,9 @@
     gap: 6px;
   }
 
-  /* 引导 / 空态单独占一屏时：主区垂直居中，内容最宽 640px */
-  .main-area:has([data-center-main]) {
-    padding-block: var(--gutter);
+  /* 引导 / 空态单独占一屏时：内容在服务栏下方垂直居中，最宽 640px */
+  .main-area > .section:has([data-center-main]) {
+    flex: 1 0 auto;
     justify-content: safe center;
   }
 
@@ -738,27 +738,46 @@
     outline-color: oklch(1 0 0 / 0.1);
   }
 
-  /* toast：主区底部居中（登录页没有侧边栏，不偏移） */
+  /* 顶部 message；登录页没有侧边栏偏移。 */
   :root[data-view="login"] {
     --sidebar-width: 0px;
   }
 
   .toast {
     position: fixed;
-    left: calc(50% + var(--sidebar-width) / 2);
-    bottom: 32px;
+    left: 50%;
+    top: 24px;
     z-index: 70;
     display: flex;
     transform: translateX(-50%);
     align-items: center;
     gap: 12px;
-    padding: 8px 16px;
-    border-radius: var(--radius-sm);
+    max-width: calc(100vw - 32px);
+    padding: 12px 18px;
+    border-radius: 10px;
     background: var(--foreground);
     color: var(--background);
-    font-size: 13px;
+    font-size: 14px;
+    line-height: 1.5;
     box-shadow: var(--elev-hover);
-    animation: var(--animate-pop-in);
+    animation: message-in 200ms ease-out;
+  }
+
+  .toast-error {
+    border: 1px solid color-mix(in srgb, var(--destructive) 28%, transparent);
+    background: var(--danger-soft);
+    color: var(--destructive);
+  }
+
+  .toast-icon { width: 20px; height: 20px; flex: none; }
+
+  @keyframes message-in {
+    from { opacity: 0; transform: translate(-50%, -16px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .toast { animation: none; }
   }
 
   .toast button {

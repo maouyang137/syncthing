@@ -1,6 +1,7 @@
 /* 系统级操作：重启、升级、关闭、注销。演示数据下用定时器模拟状态变化 */
 import { addLog, getData, isLive, mutate } from '@/store/app'
-import { disconnectService, systemAction } from '@/services/runtime'
+import { resetService, systemAction } from '@/services/runtime'
+import { logoutManager } from '@/services/auth'
 import { closeAllDialogs, closeDrawer, confirm, toast } from '@/store/ui'
 import { navigateTo } from '@/app/navigation'
 import { ExternalLink } from '@/components/shared/ExternalLink'
@@ -58,13 +59,13 @@ export function confirmShutdown() {
 
 export function confirmLogout() {
   confirm({
-    title: isLive() ? '断开连接' : '注销',
-    body: <p>{isLive() ? '清除已保存的连接密钥。Syncthing 服务继续同步。' : '需重新登录。'}</p>,
-    okText: isLive() ? '断开连接' : '注销',
+    title: '退出登录',
+    body: <p>{isLive() ? '退出当前管理账号，Syncthing 服务继续同步。' : '需重新登录。'}</p>,
+    okText: '退出登录',
     onOk: () => {
       if (isLive()) {
-        void disconnectService().then(() => { closeAllDialogs(); closeDrawer(); navigateTo('/login', { replace: true }) })
-          .catch(() => toast('无法清除保存的连接，请重试'))
+        void logoutManager().then(() => { resetService(); closeAllDialogs(); closeDrawer(); navigateTo('/login', { replace: true }) })
+          .catch((error) => toast(error instanceof Error ? error.message : '退出失败，请重试', undefined, 'error'))
         return
       }
       mutate((st) => {
@@ -79,7 +80,10 @@ export function confirmLogout() {
 export function doSystem(kind: SystemKind) {
   closeAllDialogs()
   closeDrawer()
-  if (isLive()) { void systemAction(kind); return }
+  if (isLive()) {
+    void systemAction(kind)
+    return
+  }
   mutate((st) => {
     st.data.systemStatus = { [kind]: true }
     if (kind === 'restarting') st.data.systemStatus!.saving = true

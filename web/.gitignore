@@ -26,4 +26,5 @@ dist-ssr
 # Tauri（Rust 构建产物）
 src-tauri/target
 src-tauri/gen/schemas
+src-tauri/binaries/
 .acceptance/

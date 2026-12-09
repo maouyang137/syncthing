@@ -1,0 +1,172 @@
+.multi-instance { --sidebar-width: 246px; }
+.multi-instance .workspace-sidebar { padding: 26px 16px 22px; }
+.multi-instance .workspace-sidebar .sb-left { gap: 28px; }
+.multi-instance .workspace-sidebar .sb-brand { gap: 12px; font-size: 25px; }
+.multi-instance .workspace-sidebar .sb-brand > svg { width: 40px; height: 40px; }
+.multi-instance .workspace-sidebar :is(.sb-tab, .sb-tool) { height: 44px; gap: 16px; padding-inline: 14px; font-size: 16px; }
+.multi-instance .workspace-sidebar :is(.sb-tab, .sb-tool) > svg { width: 21px; height: 21px; }
+.multi-instance .sb-caption { padding: 0 14px; margin-bottom: 8px; font-size: 13px; }
+.sb-current-instance { display: block; margin: 18px 10px 10px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.multi-instance .workspace-sidebar .sb-right { margin-top: 20px; padding-top: 16px; }
+.multi-instance .sb-service { gap: 10px; margin: auto 10px 0; padding-top: 18px; }
+.multi-instance .sb-service strong { font-size: 14px; overflow-wrap: anywhere; }
+.multi-instance .sb-service div > span { font-size: 12px; }
+.multi-instance .sb-service .service-dot { margin-top: 5px; width: 9px; height: 9px; }
+.multi-instance .main-area { padding: 24px 28px 32px; gap: 28px; }
+.multi-instance h1 { font-size: 29px; letter-spacing: -.025em; }
+.multi-instance .page-heading p { font-size: 15px; color: var(--muted-foreground); max-width: 68ch; }
+.multi-instance .page-actions > [data-slot="button"] { height: 42px; font-size: 14px; padding-inline: 16px; }
+.multi-instance .page-actions > [data-slot="button"] > svg { width: 19px; height: 19px; }
+.instance-service-bar { flex-wrap: wrap; column-gap: 16px; row-gap: 12px; font-size: 14px; padding-bottom: 20px; }
+.service-current { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.service-current > span { color: var(--muted-foreground); white-space: nowrap; }
+.service-current strong { max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; font-weight: 600; }
+.instance-service-bar .service-address { flex: 1 1 130px; padding-left: 16px; font-size: 13px; }
+.instance-service-bar .service-state { gap: 7px; font-size: 13px; font-weight: 500; }
+.instance-service-bar .service-dot { width: 9px; height: 9px; }
+.instance-service-bar .service-tools { gap: 12px; }
+.instance-service-bar .service-tools > .text-link { display: none; }
+.instance-service-bar .manager-account { display: none; }
+.instance-service-bar .service-tools > button:last-child { font-size: 12px; }
+.instance-service-bar .instance-switch-button { height: 34px; border-color: var(--primary); color: var(--primary); font-size: 13px; padding-inline: 12px; }
+.instance-switch-button > svg { transform: rotate(90deg); }
+.instance-switch-menu { width: min(410px, calc(100vw - 40px)); padding: 8px; }
+.instance-switch-menu [data-slot="dropdown-menu-label"] { padding: 8px 10px 12px; font-size: 15px; font-weight: 600; color: var(--foreground); }
+.instance-switch-menu [data-slot="dropdown-menu-item"] { min-height: 54px; height: auto; padding: 10px; gap: 12px; }
+.instance-switch-menu [data-slot="dropdown-menu-item"][data-disabled] { opacity: .65; }
+.instance-switch-item { flex: 1; min-width: 0; }
+.instance-switch-item :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.instance-switch-item strong { font-size: 14px; font-weight: 550; }
+.instance-switch-item small { padding-top: 4px; color: var(--muted-foreground); font-size: 12px; }
+.instance-switch-current { color: var(--primary); font-size: 12px; }
+.instance-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 12px; }
+.instance-toolbar > p { font-size: 14px; color: var(--foreground-2); }
+.instance-toolbar .search-field { width: min(350px, 55%); height: 40px; padding: 8px 12px; gap: 8px; }
+.instance-toolbar .search-field input { font-size: 14px; }
+.instance-toolbar .search-field svg { width: 18px; height: 18px; }
+.instances-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; }
+.instances-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
+.instances-table th { background: var(--surface-2); color: var(--foreground-2); font-size: 13px; font-weight: 550; white-space: nowrap; }
+.instances-table :is(th, td) { padding: 18px 16px; border-bottom: 1px solid var(--border); }
+.instances-table tbody tr:last-child td { border-bottom: 0; }
+.instances-table tr.is-current { background: color-mix(in srgb, var(--accent) 55%, var(--surface)); }
+.instance-name { display: flex; align-items: center; gap: 12px; min-width: 125px; }
+.instance-name > svg { flex: none; width: 23px; height: 23px; color: var(--foreground-2); }
+.instance-name strong { display: block; max-width: 190px; overflow-wrap: anywhere; font-size: 15px; font-weight: 550; }
+.instance-name div > span { display: inline-block; margin-top: 6px; padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent); border-radius: 5px; color: var(--primary); font-size: 11px; white-space: nowrap; }
+.instance-url { display: block; min-width: 150px; max-width: 280px; font-family: inherit; font-size: 13px; overflow-wrap: anywhere; }
+.instance-address-cell { display: flex; align-items: center; gap: 8px; }
+.instance-address-cell > button { display: grid; place-items: center; padding: 4px; color: var(--muted-foreground); border: 0; background: none; }
+.instance-address-cell > button:hover { color: var(--primary); }
+.instance-address-cell svg { width: 15px; height: 15px; }
+.instance-status { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 13px; }
+.instance-status .service-dot { width: 9px; height: 9px; }
+.instance-status.connected { color: var(--ok); }
+.instance-status.offline { color: var(--muted-foreground); }
+.instance-status.offline .service-dot { background: var(--muted-foreground); }
+.instance-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
+.instance-actions [data-slot="button"] { font-size: 12px; padding-inline: 9px; }
+.instance-actions [data-size="icon-sm"] { width: 26px; padding: 0; }
+.instance-note, .local-config-note { display: flex; align-items: flex-start; gap: 10px; color: var(--muted-foreground); font-size: 13px; line-height: 1.7; }
+.instance-note > svg, .local-config-note > svg { width: 19px; height: 19px; flex: none; margin-top: 2px; }
+.instance-note > p { flex: 1; }
+.instance-note > a { color: var(--primary); white-space: nowrap; }
+.instances-empty { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 64px 28px; text-align: center; box-shadow: none; }
+.instances-empty > span { display: grid; place-items: center; width: 70px; height: 70px; border-radius: 16px; background: var(--accent); color: var(--primary); }
+.instances-empty > span > svg { width: 34px; height: 34px; }
+.multi-instance .instances-empty h2 { font-size: 23px; }
+.instances-empty > p { max-width: 50ch; color: var(--muted-foreground); font-size: 14px; line-height: 1.8; }
+.instances-empty > .page-actions { margin-top: 4px; justify-content: center; }
+.instance-form { display: flex; flex-direction: column; gap: 26px; max-width: 850px; }
+.instance-form fieldset { display: flex; flex-direction: column; gap: 25px; max-width: 680px; min-width: 0; }
+.instance-form label { font-size: 15px; font-weight: 550; margin-bottom: 3px; }
+.instance-form input { height: 44px; padding-inline: 12px; font-size: 15px; border-radius: 7px; }
+.instance-form fieldset [class*="text-xs"] { font-size: 12px; line-height: 1.8; }
+.instance-form-test { display: flex; flex-direction: column; gap: 18px; }
+.instance-form-test > button { align-self: flex-start; height: 39px; }
+.instance-probe-success { display: flex; align-items: flex-start; gap: 14px; padding: 20px; background: color-mix(in srgb, var(--accent) 40%, var(--surface)); border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent); border-radius: 8px; }
+.instance-probe-success > svg { color: var(--primary); width: 24px; height: 24px; padding: 3px; border-radius: 50%; border: 1px solid currentColor; }
+.instance-probe-success :is(strong, span, small) { display: block; }
+.instance-probe-success strong { font-size: 16px; color: var(--primary); }
+.instance-probe-success span { margin-top: 5px; font-size: 14px; }
+.instance-probe-success small { margin-top: 6px; color: var(--muted-foreground); font-size: 12px; }
+.instance-form-error { color: var(--destructive); font-size: 14px; line-height: 1.7; }
+.instance-form-footer { display: flex; align-items: center; gap: 12px; padding-top: 22px; border-top: 1px solid var(--border); }
+.instance-form-footer > button { height: 42px; font-size: 14px; padding-inline: 22px; }
+.instance-form-note { margin-top: -12px; color: var(--muted-foreground); font-size: 12px; }
+.local-service-card { border: 1px solid var(--border); border-radius: 12px; padding: 26px; }
+.local-service-heading { display: flex; align-items: center; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+.local-service-icon { color: var(--foreground-2); }
+.local-service-icon > svg { width: 48px; height: 48px; }
+.multi-instance .local-service-heading h2 { margin-bottom: 5px; font-size: 21px; }
+.local-service-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.local-service-controls > button { height: 38px; font-size: 13px; }
+.local-service-error { margin: 18px 0; font-size: 14px; color: var(--destructive); }
+.local-service-form { display: flex; flex-direction: column; gap: 22px; padding-top: 24px; }
+.local-service-form fieldset { display: grid; grid-template-columns: 1fr 1fr; min-width: 0; gap: 22px; }
+.local-service-form fieldset:disabled { opacity: .65; }
+.local-service-form label { font-size: 14px; margin-bottom: 4px; }
+.local-service-form input { height: 42px; font-size: 14px; }
+.local-service-facts { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; }
+.local-service-facts span, .local-service-device-id > span { display: block; margin-bottom: 7px; color: var(--muted-foreground); font-size: 12px; }
+.local-service-facts strong { display: block; font-size: 13px; font-weight: 400; overflow-wrap: anywhere; }
+.local-service-facts small { display: block; margin-top: 8px; font-size: 11px; color: var(--muted-foreground); }
+.local-service-save { padding-top: 20px; border-top: 1px solid var(--border-soft); }
+.local-service-save > span { margin-right: auto; color: var(--muted-foreground); font-size: 12px; }
+.local-service-device-id { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border-soft); }
+.local-service-device-id > span { margin: 0; }
+.local-service-device-id > code { flex: 1; font-size: 11px; overflow-wrap: anywhere; color: var(--foreground-2); }
+.local-instance-link { display: flex; align-items: center; gap: 18px; padding-top: 24px; margin-top: 24px; border-top: 1px solid var(--border); }
+.local-instance-link > div { flex: 1; }
+.local-instance-link strong { font-size: 14px; font-weight: 550; }
+.local-instance-link p { margin-top: 4px; color: var(--muted-foreground); font-size: 12px; }
+.local-instance-link button { font-size: 13px; }
+.instance-transition { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: color-mix(in srgb, var(--surface) 93%, transparent); backdrop-filter: blur(8px); animation: instance-cover-in 180ms ease-out; }
+.instance-transition-card { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 36px; text-align: center; }
+.instance-transition-card > strong { font-size: 20px; font-weight: 550; }
+.instance-transition-card > p { color: var(--muted-foreground); font-size: 14px; }
+.instance-transition-mark { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; color: var(--primary); background: var(--accent); }
+.instance-transition-mark > svg { width: 28px; height: 28px; animation: instance-turn 1.2s linear infinite; }
+.multi-instance .devices-empty { inline-size: 100%; max-width: none; min-height: 330px; padding: 46px 28px; }
+.multi-instance .section:has(.devices-empty) { justify-content: flex-start; flex: 0 0 auto; }
+.multi-instance .devices-empty h2 { font-size: 24px; }
+@keyframes instance-cover-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes instance-turn { to { transform: rotate(360deg); } }
+@media (min-width: 768px) {
+  [data-sidebar="collapsed"] .multi-instance { --sidebar-width: 72px; }
+  [data-sidebar="collapsed"] .multi-instance .sb-current-instance { display: none; }
+  [data-sidebar="collapsed"] .multi-instance .workspace-sidebar { padding-inline: 8px; }
+}
+@media (max-width: 1150px) {
+  .multi-instance .main-area { padding-inline: 22px; }
+  .instance-service-bar .service-state { order: 3; }
+  .instance-service-bar .service-tools { margin-left: auto; }
+  .instance-service-bar .service-address { flex-basis: 180px; }
+  .instance-service-bar .service-tools > button:last-child { display: none; }
+  .local-service-heading { flex-wrap: wrap; }
+  .local-service-controls { margin-left: 0; width: 100%; padding-left: 64px; }
+}
+@media (max-width: 767px) {
+  .multi-instance { --sidebar-width: 0px; }
+  .multi-instance .workspace-sidebar { padding: 4px 8px; }
+  .multi-instance .workspace-sidebar :is(.sb-tab, .sb-tool) { gap: 3px; padding: 4px; height: 48px; min-width: 42px; font-size: 10px; }
+  .multi-instance .sb-current-instance { display: none; }
+  .multi-instance .workspace-sidebar .sb-right { padding: 0; margin: 0; }
+  .multi-instance .main-area { padding: 18px 16px; }
+  .instance-service-bar .service-address { display: none; }
+  .instance-service-bar .service-state { order: 0; }
+  .service-current > span { display: none; }
+  .service-current > strong { max-width: 130px; }
+  .instance-service-bar .service-tools { gap: 8px; }
+  .instance-toolbar { flex-wrap: wrap; }
+  .instance-toolbar .search-field { width: 100%; }
+  .instance-note { flex-wrap: wrap; }
+  .instance-form fieldset { max-width: none; }
+  .local-service-card { padding: 20px; }
+  .local-service-form fieldset, .local-service-facts { grid-template-columns: 1fr; }
+  .local-service-save > span { width: 100%; }
+  .local-instance-link { align-items: flex-start; flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .instance-transition, .instance-transition-mark > svg { animation: none; }
+}

@@ -1,20 +1,24 @@
 /* 应用根：登录态判断、主题 / 场景标记的全局副作用、演示用的定时器 */
 import { useEffect } from 'react'
 import { createHashRouter, RouterProvider, useNavigate } from 'react-router-dom'
-import { addLog, mutate, useIsLive, useLoggedIn, useScenario } from '@/store/app'
+import { addLog, mutate, useAppStore, useIsLive, useLoggedIn, useScenario } from '@/store/app'
 import { setNavigator } from '@/app/navigation'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { useUiStore } from '@/store/ui'
+import { closeAllDialogs, closeDrawer, useUiStore } from '@/store/ui'
 import type { LogLevel } from '@/lib/types'
 import { AppShell } from '@/components/layout/AppShell'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { DialogHost } from '@/components/overlays/DialogHost'
 import { SystemStatusPop } from '@/components/overlays/SystemStatusPop'
 import { Toaster } from '@/components/overlays/Toaster'
+import { Icon } from '@/components/shared/icons'
 import { LoginPage } from '@/features/login/LoginPage'
 import { ReviewPanel } from '@/features/review/ReviewPanel'
 import { FolderDrawer } from '@/features/folder-drawer/FolderDrawer'
-import { initializeService, refreshService } from '@/services/runtime'
+import { refreshService, resetService, useService } from '@/services/runtime'
+import { initializeAuth, useAuth } from '@/services/auth'
+import { refreshEngine } from '@/services/engine'
+import { connectSelectedInstance, finishInstanceReload, refreshInstances, useInstances } from '@/services/instances'
 
 function Navigator() {
   const navigate = useNavigate()
@@ -63,19 +67,51 @@ function useDemoTickers() {
 }
 
 function Root() {
-  const loggedIn = useLoggedIn()
+  const demoLoggedIn = useLoggedIn()
+  const authenticated = useAuth((state) => state.authenticated)
   const scenario = useScenario()
   const theme = useUiStore((s) => s.theme)
   const live = useIsLive()
+  const loggedIn = live ? authenticated : demoLoggedIn
 
   useEffect(() => {
     if (!live) return
-    void initializeService()
-    const timer = window.setInterval(() => { void refreshService() }, 5000)
-    const onFocus = () => { void refreshService() }
+    const expired = () => {
+      useAuth.setState({ authenticated: false, error: '登录已失效，请重新登录' })
+      useAppStore.setState({ loggedIn: false })
+      resetService()
+      closeAllDialogs()
+      closeDrawer()
+    }
+    window.addEventListener('manager-session-expired', expired)
+    void initializeAuth()
+    return () => window.removeEventListener('manager-session-expired', expired)
+  }, [live])
+
+  useEffect(() => {
+    if (!live || !authenticated) return
+    let refreshing = false
+    const refresh = async () => {
+      if (refreshing) return
+      refreshing = true
+      try {
+        await refreshInstances()
+        if (!useAuth.getState().authenticated) return
+        const activeId = useInstances.getState().activeId
+        if (!activeId) resetService()
+        else if (useService.getState().status === 'disconnected') await connectSelectedInstance()
+        else await refreshService()
+        await refreshEngine()
+      } catch (error) {
+        useInstances.setState({ ready: true, error: error instanceof Error ? error.message : '无法读取服务实例' })
+      } finally { refreshing = false; await finishInstanceReload() }
+    }
+    void refresh()
+    const timer = window.setInterval(() => { void refresh() }, 5000)
+    const onFocus = () => { void refresh() }
     window.addEventListener('focus', onFocus)
     return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus) }
-  }, [live])
+  }, [live, authenticated])
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')
@@ -92,7 +128,7 @@ function Root() {
   return (
     <>
       {loggedIn ? (
-        <div className="app workspace-frame">
+        <div className={`app workspace-frame${live ? ' multi-instance' : ''}`}>
           <Sidebar />
           <AppShell />
         </div>
@@ -105,11 +141,25 @@ function Root() {
           <FolderDrawer />
         </>
       )}
+      {loggedIn && <InstanceTransition />}
       <DialogHost />
       {!live && <ReviewPanel />}
       <Toaster />
     </>
   )
+}
+
+function InstanceTransition() {
+  const switching = useInstances((state) => state.switching)
+  const target = useInstances((state) => state.switchTarget)
+  if (!switching) return null
+  return <div className="instance-transition" role="status" aria-live="polite">
+    <div className="instance-transition-card">
+      <span className="instance-transition-mark"><Icon name="refresh" /></span>
+      <strong>正在切换到 {target}</strong>
+      <p>重新载入此实例的文件夹、设备和同步状态…</p>
+    </div>
+  </div>
 }
 
 const router = createHashRouter([{
