@@ -1,7 +1,6 @@
 /* 主区：独立滚动的 <main>；路由变化时回到顶部并把焦点交给它（同原型的 go()） */
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { useSidebarCollapsed } from '@/hooks/useSidebarCollapsed'
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary'
 import { Button } from '@/components/ui/button'
 import { LocalPage } from '@/features/local/LocalPage'
@@ -22,15 +21,9 @@ import { useInstances } from '@/services/instances'
 export function AppShell() {
   const { pathname } = useLocation()
   const mainRef = useRef<HTMLElement>(null)
-  const collapsed = useSidebarCollapsed()
   const live = useIsLive()
   const { ready: instancesReady, activeId } = useInstances()
   const needsInstance = live && instancesReady && !activeId && !pathname.startsWith('/instances') && pathname !== '/local-service' && pathname !== '/help'
-
-  // 折叠状态写到 <html> 上，布局、角标、提示都由 CSS 据此切换
-  useEffect(() => {
-    document.documentElement.dataset.sidebar = collapsed ? 'collapsed' : 'expanded'
-  }, [collapsed])
 
   // 布局阶段就回到顶部并聚焦主区：页面自己的被动副作用（如恢复列表滚动位置）可以随后覆盖
   useLayoutEffect(() => {

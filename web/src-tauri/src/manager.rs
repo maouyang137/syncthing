@@ -1,6 +1,9 @@
 //! Management authentication stays available when the sync engine is stopped.
 use crate::connection::{self, ApiResponse, Connection};
-use quick_xml::{Reader, events::Event};
+use quick_xml::{
+    Reader, XmlVersion,
+    events::{BytesStart, BytesText, Event},
+};
 use ring::{
     pbkdf2,
     rand::{SecureRandom, SystemRandom},
@@ -418,8 +421,12 @@ impl Manager {
         let previous = self
             .local_connection()?
             .ok_or_else(|| bad("请先启动本机服务以初始化配置"))?;
-        if !ping(&previous) {
-            return Err(bad("请先启动本机服务，再保存配置"));
+        if ping(&previous) {
+            return Err(bad("请先停止本机服务，再修改配置"));
+        }
+        let name = body["deviceName"].as_str().unwrap_or("").trim();
+        if name.chars().any(char::is_control) {
+            return Err(bad("设备名称不能包含控制字符"));
         }
         let next = connection::normalize_connection(Connection {
             url: body["url"]
@@ -448,7 +455,7 @@ impl Manager {
                 .map_err(|_| bad(format!("端口 {port} 已被占用，请使用其他端口")))?;
             drop(available);
         }
-        let mut store = self.instance_store()?;
+        let store = self.instance_store()?;
         if next.url != previous.url
             && store
                 .instances
@@ -457,41 +464,12 @@ impl Manager {
         {
             return Err(bad("这个管理地址已被另一个服务实例使用"));
         }
-        let details = probe_instance(&previous)?;
-        let response = connection::syncthing_request(
-            previous.clone(),
-            "/rest/config".into(),
-            "GET".into(),
-            None,
-        )
-        .map_err(bad)?;
-        if response.status != 200 {
-            return Err(bad("无法读取本机服务配置"));
-        }
-        let mut config: Value =
-            serde_json::from_str(&response.body).map_err(|_| bad("本机配置无效"))?;
-        let name = body["deviceName"].as_str().unwrap_or("").trim();
-        let device = config["devices"]
-            .as_array_mut()
-            .and_then(|devices| {
-                devices
-                    .iter_mut()
-                    .find(|device| device["deviceID"] == details["deviceId"])
-            })
-            .ok_or_else(|| bad("本机配置中未找到当前设备"))?;
-        device["name"] = json!(name);
-        config["gui"]["address"] = json!(format!("127.0.0.1:{port}"));
-        config["gui"]["useTLS"] = json!(false);
-        let response = connection::syncthing_request(
-            previous.clone(),
-            "/rest/config".into(),
-            "PUT".into(),
-            Some(config.to_string()),
-        )
-        .map_err(bad)?;
-        if response.status != 200 {
-            return Err(bad("Syncthing 未接受本机配置"));
-        }
+        update_stopped_engine_config(
+            &self.home.join("engine/config.xml"),
+            name,
+            &format!("127.0.0.1:{port}"),
+        )?;
+        let mut store = store;
         for instance in &mut store.instances {
             if instance.url == previous.url {
                 instance.url = next.url.clone();
@@ -520,6 +498,9 @@ impl Manager {
         let running = target.as_ref().is_some_and(ping);
         let mut status = json!({ "installed": self.binary.is_file(), "running": running,
             "url": target.as_ref().map(|target| target.url.clone()).unwrap_or_default(), "dataDirectory": self.home.join("engine").to_string_lossy() });
+        if let Some(name) = read_engine_device_name(&self.home.join("engine/config.xml"))? {
+            status["deviceName"] = json!(name);
+        }
         if let Some(target) = target.filter(|_| running) {
             if let Ok(details) = probe_instance(&target) {
                 status["deviceId"] = details["deviceId"].clone();
@@ -669,6 +650,163 @@ fn engine_command(binary: &Path) -> Command {
         command.creation_flags(0x08000000);
     }
     command
+}
+
+fn with_device_name(element: BytesStart<'_>, name: &str) -> Result<BytesStart<'static>> {
+    let element_name = element.name().as_ref().to_owned();
+    let mut updated = BytesStart::new(element_name.to_owned());
+    let mut name_found = false;
+    for attribute in element.attributes() {
+        let attribute = attribute.map_err(|_| bad("本机设备配置无效"))?;
+        let key = attribute.key.as_ref();
+        let value = attribute
+            .normalized_value(XmlVersion::Implicit1_0)
+            .map_err(|_| bad("本机设备配置无效"))?;
+        if key == "name" && !name_found {
+            updated.push_attribute((key, name));
+            name_found = true;
+        } else {
+            updated.push_attribute((key, value.as_ref()));
+        }
+    }
+    if !name_found {
+        updated.push_attribute(("name", name));
+    }
+    Ok(updated)
+}
+
+fn read_engine_device_name(path: &Path) -> Result<Option<String>> {
+    let xml = match std::fs::read_to_string(path) {
+        Ok(xml) => xml,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(io_error("无法读取本机服务配置")),
+    };
+    let mut reader = Reader::from_str(&xml);
+    loop {
+        match reader
+            .read_event()
+            .map_err(|_| bad("本机服务 XML 配置无效"))?
+        {
+            Event::Start(element) | Event::Empty(element)
+                if element.name().as_ref() == "device" =>
+            {
+                let name = element
+                    .attributes()
+                    .filter_map(|attribute| attribute.ok())
+                    .find(|attribute| attribute.key.as_ref() == "name")
+                    .map(|attribute| {
+                        attribute
+                            .normalized_value(XmlVersion::Implicit1_0)
+                            .map(|name| name.into_owned())
+                            .map_err(|_| bad("本机设备名称无效"))
+                    })
+                    .transpose()?;
+                return Ok(Some(name.unwrap_or_default()));
+            }
+            Event::Eof => return Ok(None),
+            _ => {}
+        }
+    }
+}
+
+fn update_stopped_engine_config(path: &Path, name: &str, address: &str) -> Result<()> {
+    let xml = std::fs::read_to_string(path).map_err(|_| io_error("无法读取本机服务配置"))?;
+    let mut reader = Reader::from_str(&xml);
+    let mut writer = quick_xml::writer::Writer::new(Vec::new());
+    let mut device_updated = false;
+    let mut in_gui = false;
+    let mut address_updated = false;
+    loop {
+        match reader
+            .read_event()
+            .map_err(|_| bad("本机服务 XML 配置无效"))?
+        {
+            Event::Start(element) if !device_updated && element.name().as_ref() == "device" => {
+                device_updated = true;
+                writer
+                    .write_event(Event::Start(with_device_name(element, name)?))
+                    .map_err(|_| io_error("无法更新本机设备名称"))?;
+            }
+            Event::Empty(element) if !device_updated && element.name().as_ref() == "device" => {
+                device_updated = true;
+                writer
+                    .write_event(Event::Empty(with_device_name(element, name)?))
+                    .map_err(|_| io_error("无法更新本机设备名称"))?;
+            }
+            Event::Start(element) if element.name().as_ref() == "gui" => {
+                in_gui = true;
+                writer
+                    .write_event(Event::Start(element.into_owned()))
+                    .map_err(|_| io_error("无法更新本机管理地址"))?;
+            }
+            Event::End(element) if element.name().as_ref() == "gui" => {
+                in_gui = false;
+                writer
+                    .write_event(Event::End(element.into_owned()))
+                    .map_err(|_| io_error("无法更新本机管理地址"))?;
+            }
+            Event::Start(element)
+                if in_gui && !address_updated && element.name().as_ref() == "address" =>
+            {
+                let end = element.to_end().into_owned();
+                reader
+                    .read_text(element.name())
+                    .map_err(|_| bad("本机管理地址配置无效"))?;
+                writer
+                    .write_event(Event::Start(element.into_owned()))
+                    .and_then(|()| writer.write_event(Event::Text(BytesText::new(address))))
+                    .and_then(|()| writer.write_event(Event::End(end)))
+                    .map_err(|_| io_error("无法更新本机管理地址"))?;
+                address_updated = true;
+            }
+            Event::Eof => break,
+            event => writer
+                .write_event(event.into_owned())
+                .map_err(|_| io_error("无法更新本机服务配置"))?,
+        }
+    }
+    if !device_updated || !address_updated {
+        return Err(bad("本机服务配置缺少设备名称或管理地址"));
+    }
+    let pending = path.with_extension("xml.tmp");
+    std::fs::write(&pending, writer.into_inner()).map_err(|_| io_error("无法写入本机服务配置"))?;
+    let saved = {
+        #[cfg(windows)]
+        {
+            use std::{os::windows::ffi::OsStrExt, ptr};
+            use windows_sys::Win32::Storage::FileSystem::ReplaceFileW;
+
+            let target = path
+                .as_os_str()
+                .encode_wide()
+                .chain(Some(0))
+                .collect::<Vec<_>>();
+            let replacement = pending
+                .as_os_str()
+                .encode_wide()
+                .chain(Some(0))
+                .collect::<Vec<_>>();
+            unsafe {
+                ReplaceFileW(
+                    target.as_ptr(),
+                    replacement.as_ptr(),
+                    ptr::null(),
+                    0,
+                    ptr::null(),
+                    ptr::null(),
+                ) != 0
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            std::fs::rename(&pending, path).is_ok()
+        }
+    };
+    if !saved {
+        let _ = std::fs::remove_file(pending);
+        return Err(io_error("无法完成本机服务配置保存"));
+    }
+    Ok(())
 }
 
 fn read_engine_connection(path: &Path) -> Result<Option<Connection>> {
@@ -1149,6 +1287,29 @@ mod tests {
     }
 
     #[test]
+    fn local_instance_endpoint_is_registered() {
+        let (home, manager) = fixture("local-instance-route");
+        std::fs::create_dir_all(&home).unwrap();
+        manager
+            .lock()
+            .unwrap()
+            .sessions
+            .insert("test-session".into(), Instant::now());
+
+        let response = request(
+            &manager,
+            "/instances/local",
+            "POST",
+            Value::Null,
+            "test-session",
+        );
+        assert_eq!(response.status, 400);
+        assert!(response.body.contains("本机服务尚未配置"));
+
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
     fn private_engine_credentials_are_not_returned_in_connection_settings() {
         let (home, manager) = fixture("key");
         std::fs::create_dir_all(home.join("engine")).unwrap();
@@ -1162,6 +1323,36 @@ mod tests {
         assert_eq!(response.status, 200);
         assert!(!response.body.contains("private-engine-key"));
         assert!(response.body.contains("18387"));
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn stopped_engine_configuration_updates_only_local_device_and_gui_address() {
+        let (home, _) = fixture("stopped-config");
+        let engine_home = home.join("engine");
+        std::fs::create_dir_all(&engine_home).unwrap();
+        let config = engine_home.join("config.xml");
+        std::fs::write(
+            &config,
+            r#"<configuration><device id="local" name="Old device"><address>dynamic</address></device><device id="remote" name="NAS"><address>dynamic</address></device><gui tls="false"><address>127.0.0.1:18387</address><apikey>private-engine-key</apikey></gui></configuration>"#,
+        )
+        .unwrap();
+
+        update_stopped_engine_config(&config, "Desk & <Home>", "127.0.0.1:18388").unwrap();
+        let updated = std::fs::read_to_string(&config).unwrap();
+        assert!(updated.contains(r#"name="Desk &amp; &lt;Home&gt;""#));
+        assert!(updated.contains(r#"name="NAS""#));
+        assert!(updated.contains("127.0.0.1:18388"));
+        assert!(updated.contains("private-engine-key"));
+        assert_eq!(
+            read_engine_device_name(&config).unwrap().as_deref(),
+            Some("Desk & <Home>")
+        );
+        assert_eq!(
+            read_engine_connection(&config).unwrap().unwrap().url,
+            "http://127.0.0.1:18388"
+        );
+
         std::fs::remove_dir_all(home).unwrap();
     }
 

@@ -109,6 +109,8 @@
   --surface-2: #f8faf9;
   --surface-3: #eef2ef;
   --border-soft: #edf0ee;
+  --scrollbar-thumb: color-mix(in srgb, var(--muted-foreground) 38%, var(--surface));
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--muted-foreground) 58%, var(--surface));
   --foreground: #202b25;
   --foreground-2: #47534d;
   --card: #fdfefd;
@@ -280,6 +282,44 @@
     @apply border-border outline-ring/50;
   }
 
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+      scrollbar-width: thin;
+    }
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    min-width: 32px;
+    min-height: 32px;
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background: var(--scrollbar-thumb);
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    border-width: 2px;
+    background: var(--scrollbar-thumb-hover);
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
   html,
   body,
   #root {
@@ -375,7 +415,7 @@
 }
 
 /* ---------------------------------------------------------------------------
- * 应用骨架：左侧固定侧边栏（可折叠成图标栏、窄屏变底部标签栏）+ 独立滚动主区
+ * 应用骨架：左侧固定侧边栏（窄屏变底部标签栏）+ 独立滚动主区
  * -------------------------------------------------------------------------- */
 @layer components {
   :root {
@@ -544,8 +584,7 @@
   }
 
   .sb-tab,
-  .sb-tool,
-  .sb-collapse {
+  .sb-tool {
     position: relative;
     display: flex;
     align-items: center;
@@ -581,8 +620,7 @@
   }
 
   .sb-tab:hover,
-  .sb-tool:hover,
-  .sb-collapse:hover {
+  .sb-tool:hover {
     background: var(--surface-3);
     color: var(--foreground);
   }
@@ -599,7 +637,6 @@
   }
 
   .sb-tab svg,
-  .sb-collapse svg,
   .sb-tool svg,
   .sb-review > svg {
     width: 18px;
@@ -612,19 +649,6 @@
   .sb-brand-text {
     display: block;
     white-space: nowrap;
-  }
-
-  .sb-collapse {
-    flex: none;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-  }
-
-  .sb-collapse[aria-expanded="true"] .sb-open-glyph,
-  .sb-collapse[aria-expanded="false"] .sb-close-glyph {
-    display: none;
   }
 
   .sb-right {
@@ -789,85 +813,6 @@
     cursor: pointer;
   }
 
-  @media (width > 768px) {
-    :root[data-sidebar="collapsed"] {
-      --sidebar-width: 72px;
-    }
-
-    [data-sidebar="collapsed"] .sidebar {
-      padding-inline: 8px;
-    }
-
-    [data-sidebar="collapsed"] .sb-head {
-      flex-direction: column;
-      justify-content: center;
-    }
-
-    [data-sidebar="collapsed"] .sb-brand {
-      padding: 0;
-    }
-
-    [data-sidebar="collapsed"] :is(.sb-brand-text, .sb-tab-text, .sb-tool-text),
-    [data-sidebar="collapsed"] .sb-right .sb-review > span {
-      display: none;
-    }
-
-    [data-sidebar="collapsed"] :is(.sb-tabs, .sb-right) {
-      align-items: center;
-    }
-
-    [data-sidebar="collapsed"] :is(.sb-tab, .sb-right .sb-tool, .sb-right .sb-review) {
-      justify-content: center;
-      width: 40px;
-      height: 40px;
-      padding: 0;
-    }
-
-    [data-sidebar="collapsed"] .sb-badge {
-      position: absolute;
-      top: 3px;
-      right: 3px;
-      margin-inline-start: 0;
-    }
-  }
-
-  /* 折叠成图标栏时，悬停 / 聚焦向右弹出提示 */
-  @media (width > 768px) and (height > 624px) {
-    [data-sidebar="collapsed"] .sidebar :is(.sb-tab, .sb-tool, .sb-review):not([aria-expanded="true"])::after {
-      content: attr(aria-label);
-      position: absolute;
-      inset-inline-start: calc(100% + 8px);
-      top: 50%;
-      transform: translateY(-50%);
-      padding: 4px 8px;
-      border-radius: var(--radius-sm);
-      background: var(--foreground);
-      color: var(--background);
-      font-size: 12px;
-      font-weight: 500;
-      white-space: nowrap;
-      pointer-events: none;
-      visibility: hidden;
-      opacity: 0;
-      transition: opacity 150ms var(--ease-out-quart);
-      z-index: 60;
-      box-shadow: var(--elev-hover);
-    }
-
-    [data-sidebar="collapsed"] .sidebar :is(.sb-tab, .sb-tool, .sb-review):not([aria-expanded="true"]):focus-visible::after {
-      visibility: visible;
-      opacity: 1;
-    }
-
-    @media (hover: hover) {
-      [data-sidebar="collapsed"] .sidebar :is(.sb-tab, .sb-tool, .sb-review):not([aria-expanded="true"]):hover::after {
-        visibility: visible;
-        opacity: 1;
-        transition-delay: 300ms;
-      }
-    }
-  }
-
   @media (width > 768px) and (max-height: 624px) {
     .sidebar {
       gap: 12px;
@@ -1004,7 +949,7 @@
 }
 
 /* 不分层：优先级高于 Tailwind 工具类，侧边栏里的图标固定 18px */
-:is(.sb-tab, .sb-collapse, .sb-tool, .sb-review) > svg {
+:is(.sb-tab, .sb-tool, .sb-review) > svg {
   width: 18px;
   height: 18px;
   flex: none;

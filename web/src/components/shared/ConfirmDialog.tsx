@@ -28,7 +28,7 @@ export function ConfirmDialog({ opts, onClose }: { opts: ConfirmOpts; onClose: (
           </div>
         </div>
       </DialogBody>
-      <DialogFooter>
+      <DialogFooter className={opts.hideFooterBorder ? 'border-t-0' : undefined}>
         {opts.extra && <div className="mr-auto flex items-center">{opts.extra}</div>}
         <ConfirmButtons
           cancelRef={cancelRef}

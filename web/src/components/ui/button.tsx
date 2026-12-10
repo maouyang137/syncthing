@@ -55,7 +55,7 @@ function Button({
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
-    /** 加载中：文字与图标隐藏，居中显示转圈 */
+    /** 加载中：替换前置图标为转圈，同时保留按钮文字 */
     loading?: boolean
   }) {
   const Comp = asChild ? Slot.Root : "button"
@@ -68,7 +68,7 @@ function Button({
       data-loading={loading || undefined}
       className={cn(
         buttonVariants({ variant, size }),
-        loading && "relative text-transparent",
+        loading && "opacity-100 data-[loading=true]:disabled:opacity-100 [&>svg:nth-of-type(2)]:hidden",
         className
       )}
       {...props}
@@ -82,11 +82,13 @@ function Button({
             <Loader2Icon
               data-slot="button-spinner"
               aria-hidden="true"
-              className={cn(
-                "absolute size-3.5 animate-spin",
-                (variant === "default" || variant === "danger") &&
-                  "text-primary-foreground"
-              )}
+              className={cn("size-[1em] animate-spin", {
+                "text-primary-foreground": variant === "default" || variant === "danger",
+                "text-destructive": variant === "danger-outline" || variant === "destructive",
+                "text-foreground-2": variant === "ghost",
+                "text-accent-foreground": variant === "link",
+                "text-foreground": variant === "outline" || variant === "secondary",
+              })}
             />
           )}
           {children}

@@ -60,6 +60,7 @@ export function confirmShutdown() {
 export function confirmLogout() {
   confirm({
     title: '退出登录',
+    hideFooterBorder: true,
     body: <p>{isLive() ? '退出当前管理账号，Syncthing 服务继续同步。' : '需重新登录。'}</p>,
     okText: '退出登录',
     onOk: () => {

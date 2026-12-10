@@ -2,12 +2,11 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAppStore, useFolder, useSystem } from '@/store/app'
-import { closeDrawer, getUi, setUi } from '@/store/ui'
+import { closeDrawer, getUi, pushDialog, setUi } from '@/store/ui'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/shared/icons'
 import { useServiceAccess } from '@/hooks/useServiceAccess'
-import { rescanAllFolders } from '@/features/folders/actions'
 import { RemoteDevicesStrip } from '@/features/local/RemoteDevicesStrip'
 import { FolderList } from '@/features/local/FolderList'
 import { FirstSyncPanel } from '@/features/local/FirstSyncPanel'
@@ -27,8 +26,7 @@ export function LocalPage() {
 
 function LocalList() {
   const s = useSystem()
-  const navigate = useNavigate()
-  const { offline, canWrite } = useServiceAccess()
+  const { offline } = useServiceAccess()
   const loading = useAppStore((st) => st.loading) === 'list'
   const guide = loading ? null : firstSyncState(s)
   const hideOverview = guide?.hideOverview ?? false
@@ -56,17 +54,14 @@ function LocalList() {
 
   return (
     <>
-      <PageHeader title="同步概览" description={offline ? '显示上次同步状态' : `${s.name || '当前实例'}的同步状态`} actions={<>
-        <Button variant="secondary" disabled={!canWrite} onClick={rescanAllFolders}><Icon name="refresh" />重新扫描</Button>
-        <Button disabled={!canWrite} onClick={() => navigate('/folders/new')}><Icon name="plus" />添加文件夹</Button>
-      </>} />
+      <PageHeader title="同步概览" description={offline ? '显示上次同步状态' : `${s.name || '当前实例'}的同步状态`} actions={<Button variant="ghost" onClick={() => pushDialog({ kind: 'show-id' })}><Icon name="info" />显示实例 ID</Button>} />
       {guide && <FirstSyncPanel info={guide} />}
       {!hideOverview && (
-        <div id="devcard">
+        <div id="devcard" className="overview-summary">
           <SelfDeviceCard />
         </div>
       )}
-      {!hideOverview && <FolderList />}
+      {!hideOverview && <FolderList compact />}
       {!hideOverview && <RemoteDevicesStrip />}
     </>
   )

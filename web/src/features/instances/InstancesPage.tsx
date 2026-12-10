@@ -53,12 +53,12 @@ export function InstancesPage() {
             {filtered.map((instance) => <tr key={instance.id} className={instance.id === activeId ? 'is-current' : undefined}>
               <td><div className="instance-name"><Icon name="server" /><div><strong>{instance.name}</strong>{instance.id === activeId && <span>当前使用</span>}</div></div></td>
               <td><div className="instance-address-cell"><code className="instance-url" title={instance.url}>{instance.url}</code><button type="button" aria-label={`复制${instance.name}的服务地址`} onClick={() => { void copyText(instance.url, '已复制服务地址') }}><Icon name="copy" /></button></div></td>
-              <td><span className={`instance-status ${instance.status}`}><i className="service-dot" />{instance.status === 'connected' ? '可连接' : '无法连接'}</span></td>
+              <td><span className={`instance-status ${instance.status}`}>{instance.status === 'connected' ? <i className="service-dot" /> : <Icon name="alert" />}{instance.status === 'connected' ? '可连接' : '无法连接'}</span></td>
               <td><div className="instance-actions">
                 {instance.status === 'offline' && <Button variant="ghost" size="sm" disabled={switching} onClick={() => { void retry(instance.id) }}>重试</Button>}
                 {instance.id === activeId
-                  ? <Button variant="secondary" size="sm" onClick={() => navigate('/')}>进入工作区</Button>
-                  : <Button variant="outline" size="sm" disabled={switching || instance.status === 'offline'} onClick={() => { void activateInstance(instance.id) }}>切换到此实例</Button>}
+                  ? <Button variant="ghost" size="sm" onClick={() => navigate('/')}>进入工作区</Button>
+                  : instance.status === 'connected' && <Button variant="outline" size="sm" disabled={switching} onClick={() => { void activateInstance(instance.id) }}>切换到此实例</Button>}
                 <Button variant="ghost" size="sm" onClick={() => navigate(`/instances/${encodeURIComponent(instance.id)}/edit`)}>编辑</Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`${instance.name}的更多操作`}><Icon name="more" /></Button></DropdownMenuTrigger>

@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
- * 界面状态仓库：主题、速率单位、侧边栏、通知、对话框栈、抽屉、toast、
+ * 界面状态仓库：主题、速率单位、通知、对话框栈、抽屉、toast、
  * 列表筛选与分页、评审面板。与领域数据（store/app.ts）分开，避免互相触发重绘。
  * -------------------------------------------------------------------------- */
 
@@ -21,6 +21,7 @@ export type DeviceTab = 'connection' | 'folders' | 'needs'
 export interface ConfirmOpts {
   title?: string
   danger?: boolean
+  hideFooterBorder?: boolean
   body?: ReactNode
   list?: ReactNode[]
   term?: ReactNode
@@ -81,8 +82,6 @@ export interface DrawerState {
 interface UiState {
   theme: ThemeMode
   unit: RateUnit
-  /** null = 跟随窗口宽度（≤1024 自动折叠） */
-  sidebarCollapsed: boolean | null
   notificationsOpen: boolean
   /** 已读通知的键：`${场景}:${通知键}` */
   readKeys: string[]
@@ -105,7 +104,6 @@ interface UiState {
 const initial: UiState = {
   theme: typeof localStorage !== 'undefined' && localStorage.getItem('syncthing.theme') === 'dark' ? 'dark' : 'light',
   unit: 'binary',
-  sidebarCollapsed: null,
   notificationsOpen: false,
   readKeys: [],
   toast: null,
@@ -207,18 +205,6 @@ export function setTheme(mode: ThemeMode) {
 
 export function toggleTheme() {
   setTheme(getUi().theme === 'dark' ? 'light' : 'dark')
-}
-
-export function toggleSidebar() {
-  const next = !isSidebarCollapsed()
-  useUiStore.setState({ sidebarCollapsed: next, notificationsOpen: false })
-}
-
-/** 当前是否处于折叠态：有偏好用偏好，否则跟随窗口宽度 */
-export function isSidebarCollapsed(): boolean {
-  const pref = getUi().sidebarCollapsed
-  if (pref !== null) return pref
-  return typeof window !== 'undefined' && window.matchMedia('(max-width: 1024px)').matches
 }
 
 /** 切换场景时复位界面状态（评审面板的开关保留） */

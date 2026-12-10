@@ -16,7 +16,7 @@ import { useServiceAccess } from '@/hooks/useServiceAccess'
 import { filterFolders, sortFolders } from '@/features/folders/sort'
 import { pauseAllFolders, pauseFolder, rescanFolder, resumeAllFolders } from '@/features/folders/actions'
 
-export function FolderList() {
+export function FolderList({ compact = false }: { compact?: boolean }) {
   const system = useSystem()
   const navigate = useNavigate()
   const { canWrite } = useServiceAccess()
@@ -27,7 +27,7 @@ export function FolderList() {
   const page = useUiStore((state) => state.folderListPage)
   const size = useUiStore((state) => state.folderListSize)
   const [query, setQuery] = useState('')
-  const list = useMemo(() => sortFolders(filterFolders(system.folders, filter).filter((folder) => `${folder.label} ${folder.id} ${folder.path}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())), sort), [system.folders, filter, sort, query])
+  const list = useMemo(() => sortFolders(filterFolders(system.folders, compact ? 'all' : filter).filter((folder) => `${folder.label} ${folder.id} ${folder.path}`.toLocaleLowerCase().includes(compact ? '' : query.trim().toLocaleLowerCase())), compact ? 'name' : sort), [system.folders, compact, filter, sort, query])
   const pages = Math.max(1, Math.ceil(list.length / size))
   const current = Math.max(1, Math.min(page, pages))
   const rows = list.slice((current - 1) * size, current * size)
@@ -37,6 +37,28 @@ export function FolderList() {
     { value: 'paused', label: '已暂停', count: filterFolders(system.folders, 'paused').length },
     { value: 'issues', label: '需处理', count: filterFolders(system.folders, 'issues').length },
   ]
+  if (compact) return <section className="overview-folder-section" aria-labelledby="folder-list-title">
+    <div className="section-heading"><h2 id="folder-list-title">同步文件夹</h2><Button variant="ghost" disabled={!canWrite} onClick={() => navigate('/folders/new')}><Icon name="plus" />添加文件夹</Button></div>
+    {loading ? <div className="skel"><div className="k" /><div className="k h-32" /></div> : rows.length ? <div className="overview-folder-table-wrap">
+      <table className="overview-folder-table">
+        <thead><tr><th scope="col">名称 / 路径</th><th scope="col">状态</th><th scope="col">共享对端设备</th><th scope="col">操作</th></tr></thead>
+        <tbody>{list.slice(0, 2).map((folder) => {
+          const word = folderStateWord(folder)
+          const shares = folderShares(folder).map((device) => device.name).join('、')
+          return <tr key={folder.id}>
+            <td><button type="button" className="overview-folder-name" onClick={() => navigate(`/folder/${encodeURIComponent(folder.id)}`)}><Icon name="folder" /><span><strong>{folder.label || folder.id}</strong><small>{folder.path}</small></span></button></td>
+            <td><div className={`overview-folder-state tone-${word.tone}`}><span>{word.text}</span>{folder.state === 'syncing' && !folder.paused && folder.progressKnown !== false && <div><progress max={100} value={folder.progress} /><small>{Math.round(folder.progress)}%</small></div>}</div></td>
+            <td>{shares || '尚未共享'}</td>
+            <td><div className="overview-folder-actions">
+              <button type="button" disabled={!canWrite || folder.paused} onClick={() => rescanFolder(folder.id)}>重新扫描</button>
+              <button type="button" disabled={!canWrite} onClick={() => pauseFolder(folder.id, !folder.paused)}>{folder.paused ? '恢复' : '暂停'}</button>
+              <DropdownMenu><DropdownMenuTrigger asChild><button type="button" aria-label={`${folder.label || folder.id}的更多操作`} disabled={!canWrite}><Icon name="more" /></button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => navigate(`/folder/${encodeURIComponent(folder.id)}`)}><MenuIcon name="folderOpen" />打开文件夹</DropdownMenuItem><DropdownMenuItem onSelect={() => pushDialog({ kind: 'folder-form', folderId: folder.id, options: {} })}><MenuIcon name="edit" />编辑文件夹</DropdownMenuItem><DropdownMenuItem onSelect={() => openFolderDrawer(folder.id)}><MenuIcon name="info" />详细状态</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+            </div></td>
+          </tr>
+        })}</tbody>
+      </table>
+    </div> : <div className="overview-folder-empty"><p>尚未添加同步文件夹</p><Button disabled={!canWrite} onClick={() => navigate('/folders/new')}><Icon name="plus" />添加文件夹</Button></div>}
+  </section>
   return <section className="folder-section" aria-labelledby="folder-list-title">
     <div className="folder-toolbar">
       <div><h2 id="folder-list-title">同步文件夹</h2><div className="filter-tabs" role="group" aria-label="文件夹筛选">{filters.filter((option) => option.value !== 'issues' || option.count > 0 || filter === 'issues').map((option) => <button type="button" key={option.value} aria-pressed={filter === option.value} onClick={() => setUi({ folderFilter: option.value, folderListPage: 1 })}>{option.label} <span>{option.count}</span></button>)}</div></div>

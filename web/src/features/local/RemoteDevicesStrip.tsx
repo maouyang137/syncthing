@@ -14,7 +14,17 @@ export function RemoteDevicesStrip() {
   const { offline } = useServiceAccess()
   return <section className="remote-strip">
     <div className="section-heading"><h2>{offline ? '上次设备状态' : live ? '对端设备' : '远程设备'}</h2><button className="text-link" onClick={() => navigate('/devices')}>查看全部设备 <span aria-hidden="true">→</span></button></div>
-    <div className="remote-chips">{system.devices.slice(0, 3).map((device) => <button type="button" key={device.id} onClick={() => navigate(`/device/${encodeURIComponent(device.id)}`)}><Icon name={DEVICE_ICONS[device.kind || 'desktop']} /><span>{device.name || shortId(device.id)} · <span className={!offline && isDeviceOnline(device) ? 'text-ok' : 'text-muted-foreground'}>{offline ? '上次' : ''}{device.paused ? '已暂停' : isDeviceOnline(device) ? '在线' : '离线'}</span></span></button>)}</div>
-    <p className="refresh-note">{offline ? '服务恢复后将自动刷新' : system.source ? '每 5 秒刷新' : '演示数据'}</p>
+    <div className="overview-devices-table-wrap">
+      <table className="overview-devices-table">
+        <thead><tr><th scope="col">设备名称</th><th scope="col">状态</th></tr></thead>
+        <tbody>{system.devices.slice(0, 3).map((device) => {
+          const online = !offline && isDeviceOnline(device)
+          return <tr key={device.id}>
+            <td><button type="button" className="overview-device-name" onClick={() => navigate(`/device/${encodeURIComponent(device.id)}`)}><Icon name={DEVICE_ICONS[device.kind || 'desktop']} /><span>{device.name || shortId(device.id)}</span></button></td>
+            <td><span className={`instance-status ${online ? 'connected' : 'offline'}`}><i className="service-dot" />{offline ? '上次在线' : device.paused ? '已暂停' : online ? '在线' : '离线'}</span></td>
+          </tr>
+        })}</tbody>
+      </table>
+    </div>
   </section>
 }

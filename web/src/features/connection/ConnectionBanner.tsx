@@ -1,8 +1,7 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useIsLive } from '@/store/app'
-import { refreshService, serviceUrl, useService } from '@/services/runtime'
-import { useAuth } from '@/services/auth'
+import { refreshService, useService } from '@/services/runtime'
 import { refreshEngine } from '@/services/engine'
 import { confirmLogout } from '@/features/system/actions'
 import { Button } from '@/components/ui/button'
@@ -15,11 +14,11 @@ export function ConnectionBanner() {
   const live = useIsLive()
   const service = useService()
   const { activeId, instances, switching } = useInstances()
-  const username = useAuth((state) => state.username)
   const navigate = useNavigate()
   const [retrying, setRetrying] = useState(false)
+  const [instanceQuery, setInstanceQuery] = useState('')
   const active = instances.find((instance) => instance.id === activeId)
-  const connected = !live || (!!active && service.status === 'connected')
+  const filteredInstances = useMemo(() => instances.filter((instance) => `${instance.name} ${instance.url}`.toLocaleLowerCase().includes(instanceQuery.trim().toLocaleLowerCase())), [instances, instanceQuery])
   const unavailable = live && active && (service.status === 'offline' || service.status === 'disconnected')
   const retry = async () => {
     setRetrying(true)
@@ -33,31 +32,33 @@ export function ConnectionBanner() {
   return (
     <>
       <div className={`service-bar${live ? ' instance-service-bar' : ''}`} role="status">
-        {live && <div className="service-current"><span>当前实例</span><strong>{active?.name || '尚未选择'}</strong></div>}
-        <span className="service-address">{live ? active?.url || serviceUrl() || '先添加一个 Syncthing 服务地址' : '操作仅影响演示数据'}</span>
-        <span className={`service-state ${connected ? '' : 'is-offline'}`}>
-          <span className={`service-dot ${connected ? '' : 'is-offline'}`} />
-          {!live ? '演示模式' : !active ? '尚未选择实例' : service.status === 'connecting' ? '连接中' : connected ? '已连接' : '连接中断'}
-        </span>
-        {service.busy && <span className="service-busy">正在处理…</span>}
+        {live ? <>
+          <div className="service-current"><strong>{active?.name || '未选择实例'}</strong></div>
+          {active && <span className="service-address" title={active.url}>{active.url}</span>}
+        </> : <>
+          <span className="service-address">操作仅影响演示数据</span>
+          <span className="service-state"><span className="service-dot" />演示模式</span>
+          {service.busy && <span className="service-busy">正在处理…</span>}
+        </>}
         <div className="service-tools">
-          {live && <DropdownMenu>
+          {live && <DropdownMenu onOpenChange={(open) => { if (!open) setInstanceQuery('') }}>
             <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="instance-switch-button" disabled={switching}><span>切换实例</span><Icon name="chev" /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="instance-switch-menu">
               <DropdownMenuLabel>切换实例</DropdownMenuLabel>
-              {instances.map((instance) => <DropdownMenuItem key={instance.id} disabled={instance.id === activeId || switching || instance.status === 'offline'} onSelect={() => { void activateInstance(instance.id) }}>
-                <MenuIcon name={instance.status === 'connected' ? 'server' : 'alert'} />
+              <label className="instance-switch-search"><Icon name="search" /><input type="search" aria-label="搜索服务实例" placeholder="搜索实例" value={instanceQuery} onChange={(event) => setInstanceQuery(event.target.value)} onKeyDown={(event) => { if (!['Escape', 'Tab'].includes(event.key)) event.stopPropagation() }} /></label>
+              {filteredInstances.map((instance) => <DropdownMenuItem key={instance.id} className={instance.id === activeId ? 'is-current' : undefined} disabled={instance.id === activeId || switching || instance.status === 'offline'} onSelect={() => { void activateInstance(instance.id) }}>
+                {instance.id === activeId ? <Icon name="check" className="instance-switch-check" /> : <MenuIcon name={instance.status === 'connected' ? 'server' : 'alert'} />}
                 <span className="instance-switch-item"><strong>{instance.name}</strong><small>{instance.url}</small></span>
-                {instance.id === activeId && <span className="instance-switch-current">当前使用</span>}
+                <span className={`instance-switch-status ${instance.status}`}><i className="service-dot" />{instance.status === 'connected' ? instance.id === activeId ? '当前使用' : '可连接' : '无法连接'}</span>
               </DropdownMenuItem>)}
+              {instances.length > 0 && filteredInstances.length === 0 && <p className="instance-switch-empty" role="status">没有匹配的实例</p>}
+              {instances.length === 0 && <p className="instance-switch-empty" role="status">尚未添加服务实例</p>}
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => navigate('/instances')}><MenuIcon name="settings" />管理所有实例</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>}
           <NotificationCenter />
-          {live && <button type="button" className="text-link" onClick={() => navigate('/instances')}>服务实例</button>}
-          {live && <span className="manager-account" title={username}>{username}</span>}
-          <button type="button" onClick={confirmLogout}>退出登录</button>
+          {!live && <button type="button" onClick={confirmLogout}>退出登录</button>}
         </div>
       </div>
       {unavailable && (
