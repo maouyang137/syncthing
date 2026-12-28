@@ -54,6 +54,45 @@ func newState(t testing.TB, cfg config.Configuration) (*testModel, context.Cance
 	return m, cancel
 }
 
+func TestSyncDisabledConnections(t *testing.T) {
+	wrapper, _ := newDefaultCfgWrapper(t)
+	model := setupModel(t, wrapper)
+	defer cleanupModel(model)
+	connection := newFakeConnection(device1, model)
+	model.AddConnection(connection, protocol.Hello{})
+	waiter, err := wrapper.Modify(func(cfg *config.Configuration) { cfg.Options.SyncDisabled = true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiter.Wait()
+	select {
+	case <-connection.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("existing synchronization connection was not closed")
+	}
+	rejected := newFakeConnection(device1, model)
+	model.AddConnection(rejected, protocol.Hello{})
+	select {
+	case <-rejected.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("new synchronization connection was not rejected")
+	}
+	waiter, err = wrapper.Modify(func(cfg *config.Configuration) { cfg.Options.SyncDisabled = false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiter.Wait()
+	restored := newFakeConnection(device1, model)
+	model.AddConnection(restored, protocol.Hello{})
+	model.mut.RLock()
+	_, connected := model.connections[restored.ConnectionID()]
+	model.mut.RUnlock()
+	if !connected {
+		t.Fatal("synchronization connection was not accepted after resuming")
+	}
+	restored.Close(errStopped)
+}
+
 func createClusterConfig(remote protocol.DeviceID, ids ...string) *protocol.ClusterConfig {
 	cc := &protocol.ClusterConfig{
 		Folders: make([]protocol.Folder, len(ids)),

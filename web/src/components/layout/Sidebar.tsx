@@ -77,7 +77,7 @@ export function Sidebar() {
         <span className={live ? 'sb-account-name' : 'sb-tool-text'}>{live ? username : '更多'}</span>
       </button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent side="right" align="end" sideOffset={20}>
+    <DropdownMenuContent side={live ? 'top' : 'right'} align={live ? 'start' : 'end'} sideOffset={live ? 8 : 20}>
       {live && <DropdownMenuItem disabled={!currentInstance || !system.id} onSelect={() => pushDialog({ kind: 'show-id' })}>
         <MenuIcon name="info" />显示实例 ID
       </DropdownMenuItem>}
@@ -142,7 +142,7 @@ export function Sidebar() {
           {live ? <>
             <span className="sb-caption">工作空间</span>
             <NavItem to="/instances" label="服务实例" icon="server" current={pathname.startsWith('/instances')} />
-            <span className="sb-current-instance" title={currentInstance?.name}>当前实例 · {currentInstance?.name || '尚未选择'}</span>
+            <span className="sb-current-instance" title={currentInstance?.name}>{currentInstance?.name || '尚未选择'}</span>
             <NavItem to="/" label="同步概览" icon="refresh" current={!!currentInstance && pathname === '/'} disabled={!currentInstance} />
             <NavItem to="/folders" label="文件夹" icon="folder" current={!!currentInstance && (pathname === '/folders' || pathname === '/folders/new' || pathname.startsWith('/folder/'))} disabled={!currentInstance} />
             <NavItem to="/devices" label="对端设备" icon="network" current={!!currentInstance && (pathname === '/devices' || pathname.startsWith('/device/'))} disabled={!currentInstance} />

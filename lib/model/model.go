@@ -2308,6 +2308,12 @@ func (m *model) AddConnection(conn protocol.Connection, hello protocol.Hello) {
 
 	m.mut.Lock()
 
+	if m.cfg.Options().SyncDisabled {
+		m.mut.Unlock()
+		go conn.Close(errStopped)
+		return
+	}
+
 	m.connections[connID] = conn
 	m.closed[connID] = closed
 	m.helloMessages[deviceID] = hello
@@ -3087,6 +3093,9 @@ func (m *model) CommitConfiguration(from, to config.Configuration) bool {
 	}
 	m.mut.Unlock()
 
+	if to.Options.SyncDisabled {
+		m.closeAllConnectionsAndWait()
+	}
 	m.mut.RLock()
 	for _, id := range closeDevices {
 		delete(clusterConfigDevices, id)

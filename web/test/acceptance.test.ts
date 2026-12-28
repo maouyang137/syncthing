@@ -45,12 +45,23 @@ async function startNode(name: string) {
     globalAnnounceEnabled: 'false', relaysEnabled: 'false', natEnabled: 'false', autoUpgradeIntervalH: '0',
   })) xml = xml.replace(new RegExp(`<${tag}>.*?</${tag}>`, 'g'), `<${tag}>${value}</${tag}>`)
   await writeFile(configPath, xml)
-  const child = spawn(binary, ['serve', '--home=' + dir, '--no-browser', '--no-upgrade', '--no-restart'], { windowsHide: true, stdio: 'ignore' })
+  const child = spawn(binary, ['serve', '--home=' + dir, '--no-browser', '--no-upgrade', '--no-restart'], {
+    windowsHide: true, stdio: 'ignore', env: { ...process.env, STMONITORED: '1', STINTERNALCONTROL: `acceptance-control-${name}` },
+  })
   const api = new SyncthingApi({ url: `http://127.0.0.1:${port}`, apiKey: key })
   const node = { process: child, api, dir, port: syncPort }
   nodes.push(node)
   await until(async () => !!(await api.get<{ myID: string }>('/rest/system/status')).myID)
   return node
+}
+
+async function controlService(node: typeof nodes[number], service: 'gui' | 'sync', enabled: boolean) {
+  const control = JSON.parse(await readFile(join(node.dir, 'control.json'), 'utf8')) as { address: string; token: string }
+  const response = await fetch(`http://${control.address}/${service}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Control-Token': control.token },
+    body: JSON.stringify({ enabled }), signal: AbortSignal.timeout(20000),
+  })
+  expect(response.status).toBe(200)
 }
 
 beforeAll(async () => {
@@ -133,6 +144,25 @@ it('persists client configuration, scans real files and synchronizes two isolate
   expect((await a.api.get<{ ignore: string[] }>('/rest/db/ignores' + folderQuery('acceptance-folder'))).ignore).toEqual(['*.tmp'])
   expect(await setFolderPaused('missing-folder', true)).toBe(false)
   expect(getData().folders[0].paused).toBe(false)
+
+  await controlService(b, 'gui', false)
+  await until(async () => { try { await b.api.get('/rest/system/ping'); return false } catch { return true } })
+  await writeFile(join(aFiles, 'web-disabled.txt'), 'Synchronization while Web management is stopped\n')
+  expect(await scanFolders('acceptance-folder')).toBe(true)
+  await until(async () => await readFile(join(bFiles, 'web-disabled.txt'), 'utf8') === 'Synchronization while Web management is stopped\n')
+  await controlService(b, 'gui', true)
+  await until(async () => !!(await b.api.get<{ myID: string }>('/rest/system/status')).myID)
+  await controlService(b, 'sync', false)
+  await until(async () => {
+    const state = await b.api.get<{ connections: Record<string, { connected: boolean }> }>('/rest/system/connections')
+    return !state.connections[aId]?.connected
+  })
+  expect((await b.api.get<{ myID: string }>('/rest/system/status')).myID).toBe(bId)
+  await writeFile(join(aFiles, 'sync-resumed.txt'), 'Synchronization after independent restart\n')
+  expect(await scanFolders('acceptance-folder')).toBe(true)
+  await expect(readFile(join(bFiles, 'sync-resumed.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
+  await controlService(b, 'sync', true)
+  await until(async () => await readFile(join(bFiles, 'sync-resumed.txt'), 'utf8') === 'Synchronization after independent restart\n')
 
   await a.api.post('/rest/system/shutdown')
   await until(async () => { try { await a.api.get('/rest/system/ping'); return false } catch { return true } })

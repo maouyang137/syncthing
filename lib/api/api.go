@@ -140,6 +140,9 @@ func (s *service) WaitForStart() error {
 }
 
 func (s *service) getListener(guiCfg config.GUIConfiguration) (net.Listener, error) {
+	if !guiCfg.Enabled {
+		return nil, nil
+	}
 	httpsCertFile := locations.Get(locations.HTTPSCertFile)
 	httpsKeyFile := locations.Get(locations.HTTPSKeyFile)
 	cert, err := tls.LoadX509KeyPair(httpsCertFile, httpsKeyFile)
@@ -217,6 +220,19 @@ func sendJSON(w http.ResponseWriter, jsonObject any) {
 }
 
 func (s *service) Serve(ctx context.Context) error {
+	s.cfg.Subscribe(s)
+	defer s.cfg.Unsubscribe(s)
+	for {
+		if err := s.serve(ctx); err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+}
+
+func (s *service) serve(ctx context.Context) error {
 	listener, err := s.getListener(s.cfg.GUI())
 	if err != nil {
 		select {
@@ -236,16 +252,21 @@ func (s *service) Serve(ctx context.Context) error {
 	}
 
 	if listener == nil {
-		// Not much we can do here other than exit quickly. The supervisor
-		// will log an error at some point.
-		return nil
+		select {
+		case <-s.startedOnce:
+		default:
+			close(s.startedOnce)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-s.configChanged:
+			return nil
+		}
 	}
 
 	s.listenerAddr = listener.Addr()
 	defer listener.Close()
-
-	s.cfg.Subscribe(s)
-	defer s.cfg.Unsubscribe(s)
 
 	restMux := httprouter.New()
 

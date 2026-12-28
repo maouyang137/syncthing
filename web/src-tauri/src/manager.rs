@@ -11,6 +11,8 @@ use ring::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::Read;
+#[cfg(any(not(windows), test))]
+use std::net::UdpSocket;
 use std::{
     collections::HashMap,
     io::Write,
@@ -58,6 +60,12 @@ struct InstanceStore {
     active_id: Option<String>,
     #[serde(default)]
     instances: Vec<Instance>,
+}
+
+#[derive(Deserialize)]
+struct EngineControl {
+    address: SocketAddr,
+    token: String,
 }
 
 #[derive(Debug)]
@@ -421,19 +429,20 @@ impl Manager {
         let previous = self
             .local_connection()?
             .ok_or_else(|| bad("请先启动本机服务以初始化配置"))?;
-        if ping(&previous) {
-            return Err(bad("请先停止本机服务，再修改配置"));
+        if self.engine_status()?["running"] == true {
+            return Err(bad("请先停止 Web 管理服务和同步服务，再修改配置"));
         }
         let name = body["deviceName"].as_str().unwrap_or("").trim();
         if name.chars().any(char::is_control) {
             return Err(bad("设备名称不能包含控制字符"));
         }
+        let gui_port = config_port(&body["guiPort"], "Web 管理端口")?;
+        let sync_port = config_port(&body["syncPort"], "同步端口")?;
+        if gui_port == sync_port {
+            return Err(bad("Web 管理端口和同步端口不能相同"));
+        }
         let next = connection::normalize_connection(Connection {
-            url: body["url"]
-                .as_str()
-                .unwrap_or(&previous.url)
-                .trim()
-                .to_owned(),
+            url: format!("http://127.0.0.1:{gui_port}"),
             api_key: previous.api_key.clone(),
         })
         .map_err(bad)?;
@@ -447,9 +456,6 @@ impl Manager {
         let port = parsed
             .port_or_known_default()
             .ok_or_else(|| bad("缺少本机管理端口"))?;
-        if port == 0 {
-            return Err(bad("本机管理端口不能为 0"));
-        }
         if next.url != previous.url {
             let available = TcpListener::bind(("127.0.0.1", port))
                 .map_err(|_| bad(format!("端口 {port} 已被占用，请使用其他端口")))?;
@@ -468,6 +474,7 @@ impl Manager {
             &self.home.join("engine/config.xml"),
             name,
             &format!("127.0.0.1:{port}"),
+            sync_port,
         )?;
         let mut store = store;
         for instance in &mut store.instances {
@@ -495,13 +502,37 @@ impl Manager {
             }
         }
         let target = self.local_connection()?;
-        let running = target.as_ref().is_some_and(ping);
-        let mut status = json!({ "installed": self.binary.is_file(), "running": running,
+        let sync = read_engine_sync_config(&self.home.join("engine/config.xml"))?;
+        let control = self.control_request("/status", None).ok();
+        let web_running = target.as_ref().is_some_and(ping);
+        let process_id = control
+            .as_ref()
+            .and_then(|state| state["pid"].as_u64())
+            .map(|id| id as u32);
+        let sync_running = sync.is_some_and(|sync| sync_port_is_open_for_process(sync, process_id));
+        let mut status = json!({ "installed": self.binary.is_file(),
+            "running": control.is_some() || web_running || self.child.is_some(),
+            "webRunning": web_running, "syncRunning": sync_running,
             "url": target.as_ref().map(|target| target.url.clone()).unwrap_or_default(), "dataDirectory": self.home.join("engine").to_string_lossy() });
         if let Some(name) = read_engine_device_name(&self.home.join("engine/config.xml"))? {
             status["deviceName"] = json!(name);
         }
-        if let Some(target) = target.filter(|_| running) {
+        if let Some(sync) = sync {
+            status["syncPort"] = json!(sync.port);
+        }
+        if let Some(control) = control {
+            for key in ["deviceId", "deviceName", "version"] {
+                status[key] = control[key].clone();
+            }
+            if control["webEnabled"] == true && !web_running {
+                status["webError"] = json!("Web 管理端口未就绪，请检查端口占用或启动日志");
+            }
+            if control["syncEnabled"] == true && !sync_running {
+                status["syncError"] = json!("同步端口未就绪，请检查 TCP / QUIC 监听和启动日志");
+            } else if control["syncEnabled"] == false && sync_running {
+                status["syncError"] = json!("同步端口仍未关闭，请检查启动日志后重试停止");
+            }
+        } else if let Some(target) = target.filter(|_| web_running) {
             if let Ok(details) = probe_instance(&target) {
                 status["deviceId"] = details["deviceId"].clone();
                 status["deviceName"] = details["name"].clone();
@@ -511,15 +542,162 @@ impl Manager {
         Ok(status)
     }
 
+    fn control_request(&self, path: &str, body: Option<Value>) -> Result<Value> {
+        let bytes = std::fs::read(self.home.join("engine/control.json"))
+            .map_err(|_| bad("本机引擎控制通道未连接"))?;
+        let control: EngineControl =
+            serde_json::from_slice(&bytes).map_err(|_| bad("本机引擎控制信息无效"))?;
+        if !control.address.ip().is_loopback() || control.token.is_empty() {
+            return Err(bad("本机引擎控制地址无效"));
+        }
+        let client = reqwest::blocking::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(20))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|_| io_error("无法创建本机控制客户端"))?;
+        let method = if body.is_some() {
+            reqwest::Method::POST
+        } else {
+            reqwest::Method::GET
+        };
+        let mut request = client
+            .request(method, format!("http://{}{path}", control.address))
+            .header("X-Control-Token", control.token);
+        if let Some(body) = body {
+            request = request
+                .header("Content-Type", "application/json")
+                .body(body.to_string());
+        }
+        let response = request.send().map_err(|_| bad("本机引擎控制通道未连接"))?;
+        if !response.status().is_success() {
+            return Err(bad("本机引擎未接受服务控制请求，请检查启动日志"));
+        }
+        if path == "/shutdown" {
+            return Ok(json!({}));
+        }
+        serde_json::from_str(&response.text().map_err(|_| bad("无法读取本机控制响应"))?)
+            .map_err(|_| bad("本机引擎控制响应无效"))
+    }
+
+    fn service_action(&mut self, service: &str, action: &str) -> Result<Value> {
+        let enabled = action != "stop";
+        let control_path = if service == "web" { "/gui" } else { "/sync" };
+        if self.control_request("/status", None).is_err() {
+            if self.engine_status()?["running"] == true {
+                return Err(bad(
+                    "当前引擎尚不支持独立控制，请先停止旧版本引擎后重新启动",
+                ));
+            }
+            if !enabled {
+                return self.engine_status();
+            }
+            return self.start_services(service == "web", service == "sync");
+        }
+        if action == "restart" {
+            self.control_request(control_path, Some(json!({ "enabled": false })))?;
+            self.wait_service(service, false)?;
+        }
+        if enabled {
+            self.check_service_port(service)?;
+        }
+        let state = self.control_request(control_path, Some(json!({ "enabled": enabled })))?;
+        self.wait_service(service, enabled)?;
+        if state["webEnabled"] == false && state["syncEnabled"] == false {
+            return self.stop();
+        }
+        self.engine_status()
+    }
+
+    fn check_service_port(&self, service: &str) -> Result<()> {
+        let state = self.control_request("/status", None).ok();
+        if service == "web" {
+            if state
+                .as_ref()
+                .is_some_and(|state| state["webEnabled"] == true)
+            {
+                return Ok(());
+            }
+            let target = self
+                .local_connection()?
+                .ok_or_else(|| bad("本机管理地址尚未配置"))?;
+            let port = reqwest::Url::parse(&target.url)
+                .map_err(|_| bad("本机管理地址无效"))?
+                .port_or_known_default()
+                .unwrap();
+            if !tcp_port_available(port) {
+                return Err(bad(format!("Web 管理端口 {port} 已被占用")));
+            }
+        } else {
+            if state
+                .as_ref()
+                .is_some_and(|state| state["syncEnabled"] == true)
+            {
+                return Ok(());
+            }
+            let sync = read_engine_sync_config(&self.home.join("engine/config.xml"))?
+                .ok_or_else(|| bad("同步端口尚未配置"))?;
+            if !sync_port_is_available(sync) {
+                return Err(bad(format!("同步端口 {} 已被占用", sync.port)));
+            }
+        }
+        Ok(())
+    }
+
+    fn wait_service(&mut self, service: &str, enabled: bool) -> Result<()> {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            let state = self.engine_status()?;
+            let key = if service == "web" {
+                "webRunning"
+            } else {
+                "syncRunning"
+            };
+            let stopped = if service == "web" {
+                let port = reqwest::Url::parse(state["url"].as_str().unwrap_or(""))
+                    .map_err(|_| bad("本机管理地址无效"))?
+                    .port_or_known_default()
+                    .unwrap();
+                tcp_port_available(port)
+            } else {
+                read_engine_sync_config(&self.home.join("engine/config.xml"))?
+                    .is_some_and(sync_port_is_available)
+            };
+            if (enabled && state[key] == true) || (!enabled && stopped) {
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        let label = if service == "web" {
+            "Web 管理服务"
+        } else {
+            "同步服务"
+        };
+        Err(bad(format!(
+            "{label}{}未完成，请刷新状态并检查启动日志",
+            if enabled { "启动" } else { "停止" }
+        )))
+    }
+
     fn start(&mut self) -> Result<Value> {
+        self.start_services(true, true)
+    }
+
+    fn start_services(&mut self, web_enabled: bool, sync_enabled: bool) -> Result<Value> {
         if !self.binary.is_file() {
             return Err(bad(
                 "未找到随应用提供的 Syncthing 引擎，请重新构建或安装完整客户端",
             ));
         }
+        if self.control_request("/status", None).is_ok() {
+            self.service_action("web", if web_enabled { "start" } else { "stop" })?;
+            return self.service_action("sync", if sync_enabled { "start" } else { "stop" });
+        }
         if let Some(target) = self.local_connection()? {
             if ping(&target) {
-                return self.engine_status();
+                return Err(bad(
+                    "旧版本引擎正在运行，请先停止后再启动以启用独立服务控制",
+                ));
             }
         }
         if let Some(child) = self.child.as_mut() {
@@ -551,22 +729,40 @@ impl Manager {
             .map_err(|_| bad("本机服务地址无效"))?
             .port_or_known_default()
             .unwrap();
-        let available = TcpListener::bind(("127.0.0.1", port)).map_err(|_| {
-            bad(format!(
-                "本机管理端口 {port} 已被占用，请检查已有的 Syncthing 进程"
-            ))
-        })?;
-        drop(available);
+        let sync = read_engine_sync_config(&home.join("config.xml"))?
+            .ok_or_else(|| bad("本机服务未配置同步监听端口，请先保存同步端口配置"))?;
+        if port == sync.port {
+            return Err(bad("Web 管理端口和同步端口不能相同"));
+        }
+        if web_enabled {
+            let available = TcpListener::bind(("127.0.0.1", port)).map_err(|_| {
+                bad(format!(
+                    "本机管理端口 {port} 已被占用，请检查已有的 Syncthing 进程"
+                ))
+            })?;
+            drop(available);
+        }
+        if sync_enabled && !sync_port_is_available(sync) {
+            return Err(bad(format!("同步端口 {} 已被占用", sync.port)));
+        }
         let log = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(home.join("launcher.log"))
             .map_err(|_| io_error("无法写入同步服务启动日志"))?;
+        let mut random = [0; 32];
+        SystemRandom::new()
+            .fill(&mut random)
+            .map_err(|_| io_error("无法创建引擎控制令牌"))?;
+        let token: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
         let child = engine_command(&self.binary)
             .args(["serve", "--home"])
             .arg(&home)
             .args(["--no-browser", "--no-upgrade", "--no-restart"])
             .env("STMONITORED", "1")
+            .env("STINTERNALCONTROL", token)
+            .env("STINTERNALWEBENABLED", web_enabled.to_string())
+            .env("STINTERNALSYNCENABLED", sync_enabled.to_string())
             .stdin(Stdio::null())
             .stdout(Stdio::from(
                 log.try_clone().map_err(|_| io_error("无法打开日志"))?,
@@ -577,17 +773,20 @@ impl Manager {
         self.child = Some(child);
         let deadline = Instant::now() + Duration::from_secs(15);
         while Instant::now() < deadline {
-            if ping(&target) {
-                return self.engine_status();
+            if self.control_request("/status", None).is_ok() {
+                let status = self.engine_status()?;
+                if status["webRunning"] == web_enabled && status["syncRunning"] == sync_enabled {
+                    return Ok(status);
+                }
             }
-            if self
-                .child
-                .as_mut()
-                .unwrap()
-                .try_wait()
-                .map_err(|_| io_error("无法读取启动结果"))?
-                .is_some()
-            {
+            let exited = match self.child.as_mut() {
+                Some(child) => child
+                    .try_wait()
+                    .map_err(|_| io_error("无法读取启动结果"))?
+                    .is_some(),
+                None => true,
+            };
+            if exited {
                 self.child = None;
                 return Err(bad(
                     "Syncthing 启动失败，请查看配置目录中的 engine/launcher.log",
@@ -595,12 +794,17 @@ impl Manager {
             }
             thread::sleep(Duration::from_millis(150));
         }
-        Err(bad("Syncthing 启动超时，请查看启动日志后重试"))
+        let _ = self.stop();
+        Err(bad(
+            "请求的服务未能启动；已尝试停止引擎，请查看启动日志后重试",
+        ))
     }
 
     fn stop(&mut self) -> Result<Value> {
         if let Some(target) = self.local_connection()? {
-            if ping(&target) {
+            if self.control_request("/status", None).is_ok() {
+                self.control_request("/shutdown", Some(json!({})))?;
+            } else if ping(&target) {
                 let response = connection::syncthing_request(
                     target.clone(),
                     "/rest/system/shutdown".into(),
@@ -613,6 +817,8 @@ impl Manager {
                 }
             }
             let deadline = Instant::now() + Duration::from_secs(10);
+            let sync = read_engine_sync_config(&self.home.join("engine/config.xml"))?
+                .ok_or_else(|| bad("本机服务未配置同步监听端口，无法确认服务已完全停止"))?;
             while Instant::now() < deadline {
                 let exited = match self.child.as_mut() {
                     Some(child) => child
@@ -625,7 +831,11 @@ impl Manager {
                     .map_err(|_| bad("服务地址无效"))?
                     .port_or_known_default()
                     .unwrap();
-                if exited && TcpListener::bind(("127.0.0.1", port)).is_ok() {
+                if exited
+                    && tcp_port_available(port)
+                    && sync_port_is_available(sync)
+                    && self.control_request("/status", None).is_err()
+                {
                     self.child = None;
                     return self.engine_status();
                 }
@@ -634,6 +844,228 @@ impl Manager {
             return Err(bad("服务仍在退出，请稍候后刷新状态"));
         }
         self.engine_status()
+    }
+}
+
+fn tcp_port_available(port: u16) -> bool {
+    #[cfg(windows)]
+    {
+        return windows_tcp_port_is_open(port).is_some_and(|open| !open);
+    }
+    #[cfg(not(windows))]
+    {
+        match TcpListener::bind(("127.0.0.1", port)) {
+            Ok(listener) => {
+                drop(listener);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+}
+
+fn udp_port_available(port: u16) -> bool {
+    #[cfg(windows)]
+    {
+        return windows_udp_port_is_open(port).is_some_and(|open| !open);
+    }
+    #[cfg(not(windows))]
+    {
+        match UdpSocket::bind(("127.0.0.1", port)) {
+            Ok(socket) => {
+                drop(socket);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+}
+
+#[cfg(windows)]
+fn windows_ip_helper_table(
+    mut query: impl FnMut(*mut std::ffi::c_void, *mut u32) -> u32,
+) -> Option<Vec<usize>> {
+    let mut size = 0;
+    let result = query(std::ptr::null_mut(), &mut size);
+    if result == windows_sys::Win32::Foundation::NO_ERROR {
+        return Some(vec![0]);
+    }
+    if result != windows_sys::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER {
+        return None;
+    }
+    let mut table = vec![0; (size as usize).div_ceil(std::mem::size_of::<usize>())];
+    if query(table.as_mut_ptr().cast(), &mut size) != windows_sys::Win32::Foundation::NO_ERROR {
+        return None;
+    }
+    Some(table)
+}
+
+#[cfg(windows)]
+fn windows_tcp_port_is_open(port: u16) -> Option<bool> {
+    windows_tcp_port_is_open_for_process(port, None)
+}
+
+#[cfg(windows)]
+fn windows_tcp_port_is_open_for_process(port: u16, process_id: Option<u32>) -> Option<bool> {
+    use windows_sys::Win32::{
+        NetworkManagement::IpHelper::{
+            GetExtendedTcpTable, MIB_TCP6ROW_OWNER_PID, MIB_TCPROW_OWNER_PID,
+            TCP_TABLE_OWNER_PID_LISTENER,
+        },
+        Networking::WinSock::{AF_INET, AF_INET6},
+    };
+
+    for family in [AF_INET, AF_INET6] {
+        let table = windows_ip_helper_table(|table, size| unsafe {
+            GetExtendedTcpTable(
+                table,
+                size,
+                0,
+                u32::from(family),
+                TCP_TABLE_OWNER_PID_LISTENER,
+                0,
+            )
+        })?;
+        let count = unsafe { table.as_ptr().cast::<u32>().read_unaligned() } as usize;
+        if family == AF_INET {
+            let rows = unsafe {
+                std::slice::from_raw_parts(
+                    table
+                        .as_ptr()
+                        .cast::<u8>()
+                        .add(std::mem::size_of::<u32>())
+                        .cast::<MIB_TCPROW_OWNER_PID>(),
+                    count,
+                )
+            };
+            if rows.iter().any(|row| {
+                u16::from_be(row.dwLocalPort as u16) == port
+                    && process_id.is_none_or(|id| row.dwOwningPid == id)
+            }) {
+                return Some(true);
+            }
+        } else {
+            let rows = unsafe {
+                std::slice::from_raw_parts(
+                    table
+                        .as_ptr()
+                        .cast::<u8>()
+                        .add(std::mem::size_of::<u32>())
+                        .cast::<MIB_TCP6ROW_OWNER_PID>(),
+                    count,
+                )
+            };
+            if rows.iter().any(|row| {
+                u16::from_be(row.dwLocalPort as u16) == port
+                    && process_id.is_none_or(|id| row.dwOwningPid == id)
+            }) {
+                return Some(true);
+            }
+        }
+    }
+    Some(false)
+}
+
+#[cfg(windows)]
+fn windows_udp_port_is_open(port: u16) -> Option<bool> {
+    windows_udp_port_is_open_for_process(port, None)
+}
+
+#[cfg(windows)]
+fn windows_udp_port_is_open_for_process(port: u16, process_id: Option<u32>) -> Option<bool> {
+    use windows_sys::Win32::{
+        NetworkManagement::IpHelper::{
+            GetExtendedUdpTable, MIB_UDP6ROW_OWNER_PID, MIB_UDPROW_OWNER_PID, UDP_TABLE_OWNER_PID,
+        },
+        Networking::WinSock::{AF_INET, AF_INET6},
+    };
+
+    for family in [AF_INET, AF_INET6] {
+        let table = windows_ip_helper_table(|table, size| unsafe {
+            GetExtendedUdpTable(table, size, 0, u32::from(family), UDP_TABLE_OWNER_PID, 0)
+        })?;
+        let count = unsafe { table.as_ptr().cast::<u32>().read_unaligned() } as usize;
+        if family == AF_INET {
+            let rows = unsafe {
+                std::slice::from_raw_parts(
+                    table
+                        .as_ptr()
+                        .cast::<u8>()
+                        .add(std::mem::size_of::<u32>())
+                        .cast::<MIB_UDPROW_OWNER_PID>(),
+                    count,
+                )
+            };
+            if rows.iter().any(|row| {
+                u16::from_be(row.dwLocalPort as u16) == port
+                    && process_id.is_none_or(|id| row.dwOwningPid == id)
+            }) {
+                return Some(true);
+            }
+        } else {
+            let rows = unsafe {
+                std::slice::from_raw_parts(
+                    table
+                        .as_ptr()
+                        .cast::<u8>()
+                        .add(std::mem::size_of::<u32>())
+                        .cast::<MIB_UDP6ROW_OWNER_PID>(),
+                    count,
+                )
+            };
+            if rows.iter().any(|row| {
+                u16::from_be(row.dwLocalPort as u16) == port
+                    && process_id.is_none_or(|id| row.dwOwningPid == id)
+            }) {
+                return Some(true);
+            }
+        }
+    }
+    Some(false)
+}
+
+#[derive(Clone, Copy)]
+struct SyncPortConfig {
+    port: u16,
+    tcp: bool,
+    quic: bool,
+}
+
+fn sync_port_is_available(sync: SyncPortConfig) -> bool {
+    (sync.tcp || sync.quic)
+        && (!sync.tcp || tcp_port_available(sync.port))
+        && (!sync.quic || udp_port_available(sync.port))
+}
+
+#[cfg(any(not(windows), test))]
+fn sync_port_is_open(sync: SyncPortConfig) -> bool {
+    #[cfg(windows)]
+    {
+        return (sync.tcp || sync.quic)
+            && (!sync.tcp || windows_tcp_port_is_open(sync.port).is_some_and(|open| open))
+            && (!sync.quic || windows_udp_port_is_open(sync.port).is_some_and(|open| open));
+    }
+    #[cfg(not(windows))]
+    {
+        (sync.tcp || sync.quic)
+            && (!sync.tcp || !tcp_port_available(sync.port))
+            && (!sync.quic || !udp_port_available(sync.port))
+    }
+}
+
+fn sync_port_is_open_for_process(sync: SyncPortConfig, process_id: Option<u32>) -> bool {
+    #[cfg(windows)]
+    {
+        process_id.is_some()
+            && (sync.tcp || sync.quic)
+            && (!sync.tcp
+                || windows_tcp_port_is_open_for_process(sync.port, process_id) == Some(true))
+            && (!sync.quic
+                || windows_udp_port_is_open_for_process(sync.port, process_id) == Some(true))
+    }
+    #[cfg(not(windows))]
+    {
+        process_id.is_some() && sync_port_is_open(sync)
     }
 }
 
@@ -709,13 +1141,102 @@ fn read_engine_device_name(path: &Path) -> Result<Option<String>> {
     }
 }
 
-fn update_stopped_engine_config(path: &Path, name: &str, address: &str) -> Result<()> {
+fn config_port(value: &Value, label: &str) -> Result<u16> {
+    value
+        .as_u64()
+        .and_then(|port| u16::try_from(port).ok())
+        .filter(|port| *port != 0)
+        .ok_or_else(|| bad(format!("{label}必须是 1 到 65535 之间的整数")))
+}
+
+fn sync_listen_protocol(address: &str) -> Option<(&str, u16)> {
+    let (protocol, address) = address.split_once("://")?;
+    if protocol != "tcp" && protocol != "quic" {
+        return None;
+    }
+    let port = address.rsplit_once(':')?.1;
+    Some((
+        protocol,
+        port.parse::<u16>().ok().filter(|port| *port != 0)?,
+    ))
+}
+
+fn update_listen_address(address: &str, sync_port: u16) -> Option<Vec<String>> {
+    if address == "default" {
+        return Some(vec![
+            format!("tcp://0.0.0.0:{sync_port}"),
+            format!("quic://0.0.0.0:{sync_port}"),
+        ]);
+    }
+    let (protocol, endpoint) = address.split_once("://")?;
+    if protocol != "tcp" && protocol != "quic" {
+        return None;
+    }
+    let (host, _) = endpoint.rsplit_once(':')?;
+    Some(vec![format!("{protocol}://{host}:{sync_port}")])
+}
+
+fn read_engine_sync_config(path: &Path) -> Result<Option<SyncPortConfig>> {
+    let xml = match std::fs::read_to_string(path) {
+        Ok(xml) => xml,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(io_error("无法读取本机服务配置")),
+    };
+    let mut reader = Reader::from_str(&xml);
+    let mut in_options = false;
+    let mut sync = None;
+    loop {
+        match reader
+            .read_event()
+            .map_err(|_| bad("本机服务 XML 配置无效"))?
+        {
+            Event::Start(element) if element.name().as_ref() == "options" => in_options = true,
+            Event::End(element) if element.name().as_ref() == "options" => in_options = false,
+            Event::Start(element) if in_options && element.name().as_ref() == "listenAddress" => {
+                let value = reader
+                    .read_text(element.name())
+                    .map_err(|_| bad("同步监听地址无效"))?;
+                if value.as_ref() == "default" {
+                    return Ok(Some(SyncPortConfig {
+                        port: 22000,
+                        tcp: true,
+                        quic: true,
+                    }));
+                }
+                if let Some((protocol, parsed_port)) = sync_listen_protocol(&value) {
+                    let config = sync.get_or_insert(SyncPortConfig {
+                        port: parsed_port,
+                        tcp: false,
+                        quic: false,
+                    });
+                    match protocol {
+                        "tcp" => config.tcp = true,
+                        "quic" => config.quic = true,
+                        _ => {}
+                    }
+                }
+            }
+            Event::Eof => return Ok(sync),
+            _ => {}
+        }
+    }
+}
+
+fn update_stopped_engine_config(
+    path: &Path,
+    name: &str,
+    address: &str,
+    sync_port: u16,
+) -> Result<()> {
     let xml = std::fs::read_to_string(path).map_err(|_| io_error("无法读取本机服务配置"))?;
     let mut reader = Reader::from_str(&xml);
     let mut writer = quick_xml::writer::Writer::new(Vec::new());
     let mut device_updated = false;
     let mut in_gui = false;
+    let mut in_options = false;
     let mut address_updated = false;
+    let mut has_sync_listener = false;
+    let mut options_found = false;
     loop {
         match reader
             .read_event()
@@ -745,6 +1266,52 @@ fn update_stopped_engine_config(path: &Path, name: &str, address: &str) -> Resul
                     .write_event(Event::End(element.into_owned()))
                     .map_err(|_| io_error("无法更新本机管理地址"))?;
             }
+            Event::Start(element) if element.name().as_ref() == "options" => {
+                in_options = true;
+                options_found = true;
+                writer
+                    .write_event(Event::Start(element.into_owned()))
+                    .map_err(|_| io_error("无法更新同步端口"))?;
+            }
+            Event::Empty(element) if element.name().as_ref() == "options" => {
+                options_found = true;
+                writer
+                    .write_event(Event::Start(BytesStart::new("options")))
+                    .map_err(|_| io_error("无法更新同步端口"))?;
+                write_sync_addresses(&mut writer, sync_port)?;
+                writer
+                    .write_event(Event::End(quick_xml::events::BytesEnd::new("options")))
+                    .map_err(|_| io_error("无法更新同步端口"))?;
+            }
+            Event::End(element) if element.name().as_ref() == "options" => {
+                if !has_sync_listener {
+                    write_sync_addresses(&mut writer, sync_port)?;
+                    has_sync_listener = true;
+                }
+                in_options = false;
+                writer
+                    .write_event(Event::End(element.into_owned()))
+                    .map_err(|_| io_error("无法更新同步端口"))?;
+            }
+            Event::Start(element) if in_options && element.name().as_ref() == "listenAddress" => {
+                let end = element.to_end().into_owned();
+                let value = reader
+                    .read_text(element.name())
+                    .map_err(|_| bad("同步监听地址无效"))?;
+                let replacements = update_listen_address(&value, sync_port);
+                if let Some(replacements) = replacements {
+                    for replacement in replacements {
+                        write_listen_address(&mut writer, &element, &end, &replacement)?;
+                    }
+                    has_sync_listener = true;
+                } else {
+                    writer
+                        .write_event(Event::Start(element.into_owned()))
+                        .and_then(|()| writer.write_event(Event::Text(BytesText::new(&value))))
+                        .and_then(|()| writer.write_event(Event::End(end)))
+                        .map_err(|_| io_error("无法更新同步端口"))?;
+                }
+            }
             Event::Start(element)
                 if in_gui && !address_updated && element.name().as_ref() == "address" =>
             {
@@ -758,6 +1325,15 @@ fn update_stopped_engine_config(path: &Path, name: &str, address: &str) -> Resul
                     .and_then(|()| writer.write_event(Event::End(end)))
                     .map_err(|_| io_error("无法更新本机管理地址"))?;
                 address_updated = true;
+            }
+            Event::End(element) if element.name().as_ref() == "configuration" => {
+                if !options_found {
+                    write_sync_options(&mut writer, sync_port)?;
+                    options_found = true;
+                }
+                writer
+                    .write_event(Event::End(element.into_owned()))
+                    .map_err(|_| io_error("无法更新本机服务配置"))?;
             }
             Event::Eof => break,
             event => writer
@@ -806,6 +1382,48 @@ fn update_stopped_engine_config(path: &Path, name: &str, address: &str) -> Resul
         let _ = std::fs::remove_file(pending);
         return Err(io_error("无法完成本机服务配置保存"));
     }
+    Ok(())
+}
+
+fn write_listen_address(
+    writer: &mut quick_xml::Writer<Vec<u8>>,
+    element: &BytesStart<'_>,
+    end: &quick_xml::events::BytesEnd<'_>,
+    address: &str,
+) -> Result<()> {
+    writer
+        .write_event(Event::Start(element.to_owned()))
+        .and_then(|()| writer.write_event(Event::Text(BytesText::new(address))))
+        .and_then(|()| writer.write_event(Event::End(end.to_owned())))
+        .map_err(|_| io_error("无法更新同步端口"))
+}
+
+fn write_sync_addresses(writer: &mut quick_xml::Writer<Vec<u8>>, sync_port: u16) -> Result<()> {
+    for address in [
+        format!("tcp://0.0.0.0:{sync_port}"),
+        format!("quic://0.0.0.0:{sync_port}"),
+    ] {
+        writer
+            .write_event(Event::Start(BytesStart::new("listenAddress")))
+            .and_then(|()| writer.write_event(Event::Text(BytesText::new(&address))))
+            .and_then(|()| {
+                writer.write_event(Event::End(quick_xml::events::BytesEnd::new(
+                    "listenAddress",
+                )))
+            })
+            .map_err(|_| io_error("无法更新同步端口"))?;
+    }
+    Ok(())
+}
+
+fn write_sync_options(writer: &mut quick_xml::Writer<Vec<u8>>, sync_port: u16) -> Result<()> {
+    writer
+        .write_event(Event::Start(BytesStart::new("options")))
+        .map_err(|_| io_error("无法更新同步端口"))?;
+    write_sync_addresses(writer, sync_port)?;
+    writer
+        .write_event(Event::End(quick_xml::events::BytesEnd::new("options")))
+        .map_err(|_| io_error("无法更新同步端口"))?;
     Ok(())
 }
 
@@ -1018,6 +1636,12 @@ fn dispatch(
         }
         ("GET", "/engine") => manager.engine_status(),
         ("PUT", "/engine/config") => manager.configure_local(&body),
+        ("POST", "/engine/web/start") => manager.service_action("web", "start"),
+        ("POST", "/engine/web/stop") => manager.service_action("web", "stop"),
+        ("POST", "/engine/web/restart") => manager.service_action("web", "restart"),
+        ("POST", "/engine/sync/start") => manager.service_action("sync", "start"),
+        ("POST", "/engine/sync/stop") => manager.service_action("sync", "stop"),
+        ("POST", "/engine/sync/restart") => manager.service_action("sync", "restart"),
         ("POST", "/engine/start") => manager.start(),
         ("POST", "/engine/stop") => manager.stop(),
         ("POST", "/engine/restart") => {
@@ -1338,11 +1962,13 @@ mod tests {
         )
         .unwrap();
 
-        update_stopped_engine_config(&config, "Desk & <Home>", "127.0.0.1:18388").unwrap();
+        update_stopped_engine_config(&config, "Desk & <Home>", "127.0.0.1:18388", 22001).unwrap();
         let updated = std::fs::read_to_string(&config).unwrap();
         assert!(updated.contains(r#"name="Desk &amp; &lt;Home&gt;""#));
         assert!(updated.contains(r#"name="NAS""#));
         assert!(updated.contains("127.0.0.1:18388"));
+        assert!(updated.contains("tcp://0.0.0.0:22001"));
+        assert!(updated.contains("quic://0.0.0.0:22001"));
         assert!(updated.contains("private-engine-key"));
         assert_eq!(
             read_engine_device_name(&config).unwrap().as_deref(),
@@ -1352,6 +1978,125 @@ mod tests {
             read_engine_connection(&config).unwrap().unwrap().url,
             "http://127.0.0.1:18388"
         );
+
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn updates_sync_listener_ports_without_replacing_relay_addresses() {
+        let (home, _) = fixture("stopped-sync-port");
+        let engine_home = home.join("engine");
+        std::fs::create_dir_all(&engine_home).unwrap();
+        let config = engine_home.join("config.xml");
+        std::fs::write(
+            &config,
+            r#"<configuration><device id="local" name="Old device"><address>dynamic</address></device><gui tls="false"><address>127.0.0.1:18387</address><apikey>private-engine-key</apikey></gui><options><listenAddress>dynamic+https://relays.syncthing.net/endpoint</listenAddress><listenAddress>tcp://127.0.0.1:22000</listenAddress><listenAddress>quic://[::]:22000</listenAddress></options></configuration>"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            read_engine_sync_config(&config)
+                .unwrap()
+                .map(|sync| sync.port),
+            Some(22000)
+        );
+        update_stopped_engine_config(&config, "Desk", "127.0.0.1:18388", 22010).unwrap();
+        let updated = std::fs::read_to_string(&config).unwrap();
+        assert!(updated.contains("dynamic+https://relays.syncthing.net/endpoint"));
+        assert!(updated.contains("tcp://127.0.0.1:22010"));
+        assert!(updated.contains("quic://[::]:22010"));
+        assert_eq!(
+            read_engine_sync_config(&config)
+                .unwrap()
+                .map(|sync| sync.port),
+            Some(22010)
+        );
+
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn sync_port_validation_rejects_values_outside_port_range() {
+        assert!(config_port(&json!(0), "同步端口").is_err());
+        assert!(config_port(&json!(65536), "同步端口").is_err());
+        assert!(config_port(&json!(22000), "同步端口").is_ok());
+    }
+
+    #[test]
+    fn sync_port_is_open_only_when_tcp_and_quic_sockets_are_both_bound() {
+        let tcp = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = tcp.local_addr().unwrap().port();
+        let udp = UdpSocket::bind(("127.0.0.1", port)).unwrap();
+        let both = SyncPortConfig {
+            port,
+            tcp: true,
+            quic: true,
+        };
+        assert!(sync_port_is_open(both));
+        assert!(sync_port_is_open_for_process(
+            both,
+            Some(std::process::id())
+        ));
+        assert!(!sync_port_is_open_for_process(both, None));
+        #[cfg(windows)]
+        assert!(!sync_port_is_open_for_process(both, Some(u32::MAX)));
+
+        drop(udp);
+        assert!(!sync_port_is_open(both));
+
+        drop(tcp);
+        assert!(!sync_port_is_open(both));
+        assert!(tcp_port_available(port));
+        assert!(udp_port_available(port));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn detects_ipv6_wildcard_sync_listeners_as_occupied() {
+        let tcp = TcpListener::bind(("::", 0)).unwrap();
+        let port = tcp.local_addr().unwrap().port();
+        let udp = UdpSocket::bind(("::", port)).unwrap();
+
+        assert!(!tcp_port_available(port));
+        assert!(!udp_port_available(port));
+        assert!(sync_port_is_open(SyncPortConfig {
+            port,
+            tcp: true,
+            quic: true,
+        }));
+
+        drop(udp);
+        drop(tcp);
+        assert!(tcp_port_available(port));
+        assert!(udp_port_available(port));
+    }
+
+    #[test]
+    fn sync_listener_reading_tracks_enabled_tcp_and_quic_protocols() {
+        let (home, _) = fixture("sync-protocols");
+        let engine_home = home.join("engine");
+        std::fs::create_dir_all(&engine_home).unwrap();
+        let config = engine_home.join("config.xml");
+        std::fs::write(
+            &config,
+            r#"<configuration><options><listenAddress>dynamic+https://relays.syncthing.net/endpoint</listenAddress><listenAddress>tcp://127.0.0.1:22010</listenAddress></options></configuration>"#,
+        )
+        .unwrap();
+
+        let sync = read_engine_sync_config(&config).unwrap().unwrap();
+        assert_eq!(sync.port, 22010);
+        assert!(sync.tcp);
+        assert!(!sync.quic);
+
+        std::fs::write(
+            &config,
+            r#"<configuration><options><listenAddress>quic://[::]:22011</listenAddress></options></configuration>"#,
+        )
+        .unwrap();
+        let sync = read_engine_sync_config(&config).unwrap().unwrap();
+        assert_eq!(sync.port, 22011);
+        assert!(!sync.tcp);
+        assert!(sync.quic);
 
         std::fs::remove_dir_all(home).unwrap();
     }

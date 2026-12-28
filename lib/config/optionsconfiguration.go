@@ -20,6 +20,7 @@ import (
 )
 
 type OptionsConfiguration struct {
+	SyncDisabled                bool     `json:"syncDisabled" xml:"syncDisabled,omitempty"`
 	RawListenAddresses          []string `json:"listenAddresses" xml:"listenAddress" default:"default"`
 	RawGlobalAnnServers         []string `json:"globalAnnounceServers" xml:"globalAnnounceServer" default:"default"`
 	GlobalAnnEnabled            bool     `json:"globalAnnounceEnabled" xml:"globalAnnounceEnabled" default:"true"`

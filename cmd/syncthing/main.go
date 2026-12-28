@@ -184,8 +184,11 @@ type serveCmd struct {
 	DebugResetDeltaIdxs bool   `help:"Reset delta index IDs, forcing a full index exchange"`
 
 	// Internal options, not shown to users
-	InternalRestarting   bool `env:"STRESTART" hidden:"1"`
-	InternalInnerProcess bool `env:"STMONITORED" hidden:"1"`
+	InternalRestarting   bool   `env:"STRESTART" hidden:"1"`
+	InternalInnerProcess bool   `env:"STMONITORED" hidden:"1"`
+	InternalControl      string `env:"STINTERNALCONTROL" hidden:"1"`
+	InternalWebEnabled   bool   `env:"STINTERNALWEBENABLED" default:"true" hidden:"1"`
+	InternalSyncEnabled  bool   `env:"STINTERNALSYNCENABLED" default:"true" hidden:"1"`
 }
 
 func defaultVars() kong.Vars {
@@ -474,6 +477,21 @@ func (c *serveCmd) syncthingMain() {
 		os.Exit(svcutil.ExitError.AsInt())
 	}
 	earlyService.Add(cfgWrapper)
+	if c.InternalControl != "" {
+		waiter, err := cfgWrapper.Modify(func(cfg *config.Configuration) {
+			cfg.GUI.Enabled = c.InternalWebEnabled
+			cfg.Options.SyncDisabled = !c.InternalSyncEnabled
+		})
+		if err != nil {
+			slog.Error("Failed to configure managed services", slogutil.Error(err))
+			os.Exit(svcutil.ExitError.AsInt())
+		}
+		waiter.Wait()
+		if err := cfgWrapper.Save(); err != nil {
+			slog.Error("Failed to save managed services", slogutil.Error(err))
+			os.Exit(svcutil.ExitError.AsInt())
+		}
+	}
 	config.RegisterInfoMetrics(cfgWrapper)
 
 	// Candidate builds should auto upgrade. Make sure the option is set,
@@ -601,6 +619,19 @@ func (c *serveCmd) syncthingMain() {
 	if err := app.Start(); err != nil {
 		os.Exit(svcutil.ExitError.AsInt())
 	}
+	var controlServer *http.Server
+	var controlPath string
+	if c.InternalControl != "" {
+		server, listener, path, err := newEngineControlServer(c.InternalControl, cfgWrapper, app)
+		if err != nil {
+			slog.Error("Failed to start internal engine control", slogutil.Error(err))
+			app.Stop(svcutil.ExitError)
+			os.Exit(svcutil.ExitError.AsInt())
+		}
+		go server.Serve(listener)
+		controlServer = server
+		controlPath = path
+	}
 
 	cleanConfigDirectory()
 
@@ -616,6 +647,10 @@ func (c *serveCmd) syncthingMain() {
 	}
 
 	status := app.Wait()
+	if controlServer != nil {
+		_ = controlServer.Close()
+		_ = os.Remove(controlPath)
+	}
 
 	if status == svcutil.ExitError {
 		slog.Error("Syncthing stopped with error", slogutil.Error(app.Error()))

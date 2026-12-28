@@ -402,13 +402,7 @@ func (a *App) stopWithErr(stopReason svcutil.ExitStatus, err error) svcutil.Exit
 }
 
 func (a *App) setupGUI(m model.Model, defaultSub, diskSub events.BufferedSubscription, discoverer discover.Manager, connectionsService connections.Service, urService *ur.Service, errors, systemLog slogutil.Recorder, miscDB *db.Typed) error {
-	guiCfg := a.cfg.GUI()
-
-	if !guiCfg.Enabled {
-		return nil
-	}
-
-	if guiCfg.InsecureAdminAccess {
+	if a.cfg.GUI().InsecureAdminAccess {
 		slog.Warn("Insecure admin access is enabled")
 	}
 

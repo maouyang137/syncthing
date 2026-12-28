@@ -32,6 +32,7 @@ it('keeps logout in the account menu while connection controls stay in the top b
   const user = userEvent.setup()
   const { container, router } = renderWorkspace()
   const account = container.querySelector<HTMLElement>('.sb-account')!
+  expect(container.querySelector('.sb-current-instance')?.textContent).toBe('尚未选择')
   expect(within(account).getByRole('button', { name: '账号 admin' }).textContent).toBe('admin')
   expect(within(account).queryByRole('button', { name: '退出登录' })).toBeNull()
   expect(within(screen.getByRole('main')).queryByRole('button', { name: '退出登录' })).toBeNull()
@@ -44,6 +45,7 @@ it('keeps logout in the account menu while connection controls stay in the top b
   expect(screen.queryByRole('button', { name: '更多' })).toBeNull()
   expect(screen.queryByRole('button', { name: /折叠侧边栏|展开侧边栏/ })).toBeNull()
   await user.click(within(account).getByRole('button', { name: '账号 admin' }))
+  expect((await screen.findByRole('menu')).getAttribute('data-side')).toBe('top')
   await user.click(await screen.findByRole('menuitem', { name: '退出登录' }))
   expect(useUiStore.getState().dialogs.at(-1)).toMatchObject({ kind: 'confirm', opts: { title: '退出登录' } })
   router.dispose()
@@ -68,6 +70,7 @@ it('enables instance navigation and exposes utility actions through the account 
   useService.setState({ status: 'connected' })
   const user = userEvent.setup()
   const { container, router } = renderWorkspace()
+  expect(container.querySelector('.sb-current-instance')?.textContent).toBe('工作电脑')
   const bar = container.querySelector('.instance-service-bar')!
   expect(bar.querySelector('.service-current')?.textContent).toBe('工作电脑')
   expect(bar.querySelector('.service-address')?.textContent).toBe('http://127.0.0.1:8384')

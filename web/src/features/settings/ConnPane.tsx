@@ -24,35 +24,39 @@ export function ConnPane({ draft, patch }: PaneProps) {
         />
       </SetRow>
       <SetRow label="速率限制" help="0 为不限。">
-        <div className="flex items-stretch gap-2">
-          <Input
-            type="number"
-            min={0}
-            placeholder="0"
-            aria-label="接收速率限制"
-            className="w-auto flex-none"
-            value={draft.limitDown || ''}
-            onChange={(e) =>
-              patch((d) => {
-                d.limitDown = +e.target.value || 0
-              })
-            }
-          />
-          <UnitTag>接收 KiB/s</UnitTag>
-          <Input
-            type="number"
-            min={0}
-            placeholder="0"
-            aria-label="发送速率限制"
-            className="w-auto flex-none"
-            value={draft.limitUp || ''}
-            onChange={(e) =>
-              patch((d) => {
-                d.limitUp = +e.target.value || 0
-              })
-            }
-          />
-          <UnitTag>发送 KiB/s</UnitTag>
+        <div className="flex w-full flex-wrap items-stretch gap-2">
+          <div className="flex min-w-0 flex-[1_1_15rem] items-stretch gap-2">
+            <Input
+              type="number"
+              min={0}
+              placeholder="0"
+              aria-label="接收速率限制"
+              className="min-w-0 flex-1"
+              value={draft.limitDown || ''}
+              onChange={(e) =>
+                patch((d) => {
+                  d.limitDown = +e.target.value || 0
+                })
+              }
+            />
+            <UnitTag>接收 KiB/s</UnitTag>
+          </div>
+          <div className="flex min-w-0 flex-[1_1_15rem] items-stretch gap-2">
+            <Input
+              type="number"
+              min={0}
+              placeholder="0"
+              aria-label="发送速率限制"
+              className="min-w-0 flex-1"
+              value={draft.limitUp || ''}
+              onChange={(e) =>
+                patch((d) => {
+                  d.limitUp = +e.target.value || 0
+                })
+              }
+            />
+            <UnitTag>发送 KiB/s</UnitTag>
+          </div>
         </div>
       </SetRow>
       <SetRow label="局域网内也限速" help="默认只限制广域网流量。">

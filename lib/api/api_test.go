@@ -57,7 +57,7 @@ var (
 
 func init() {
 	dev1, _ = protocol.DeviceIDFromString("AIR6LPZ-7K4PTTV-UXQSMUU-CPQ5YWH-OEDFIIQ-JUG777G-2YQXXR5-YD6AWQR")
-	apiCfg.GUIReturns(config.GUIConfiguration{APIKey: testAPIKey, RawAddress: "127.0.0.1:0"})
+	apiCfg.GUIReturns(config.GUIConfiguration{Enabled: true, APIKey: testAPIKey, RawAddress: "127.0.0.1:0"})
 }
 
 func TestMain(m *testing.M) {
@@ -76,6 +76,7 @@ func TestStopAfterBrokenConfig(t *testing.T) {
 
 	cfg := config.Configuration{
 		GUI: config.GUIConfiguration{
+			Enabled:    true,
 			RawAddress: "127.0.0.1:0",
 			RawUseTLS:  false,
 		},
@@ -107,6 +108,7 @@ func TestStopAfterBrokenConfig(t *testing.T) {
 
 	newCfg := config.Configuration{
 		GUI: config.GUIConfiguration{
+			Enabled:    true,
 			RawAddress: "totally not a valid address",
 			RawUseTLS:  false,
 		},
@@ -116,6 +118,69 @@ func TestStopAfterBrokenConfig(t *testing.T) {
 	}
 
 	cancel()
+}
+
+func TestGUIEnableDisable(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+	listener.Close()
+	cfg := config.New(protocol.LocalDeviceID)
+	cfg.GUI.Enabled = false
+	cfg.GUI.RawAddress = address
+	cfg.GUI.APIKey = testAPIKey
+	wrapper := config.Wrap("", cfg, protocol.LocalDeviceID, events.NoopLogger)
+	go wrapper.Serve(t.Context())
+	misc, err := sqlite.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer misc.Close()
+	srv := New(protocol.LocalDeviceID, wrapper, "", "syncthing", nil, nil, nil, events.NoopLogger, nil, nil, nil, nil, nil, nil, false, db.NewMiscDB(misc)).(*service)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ctx) }()
+	defer func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("API service did not stop")
+		}
+	}()
+	if err := srv.WaitForStart(); err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Timeout: 250 * time.Millisecond}
+	for _, enabled := range []bool{false, true, false, true, false} {
+		waiter, err := wrapper.Modify(func(cfg *config.Configuration) { cfg.GUI.Enabled = enabled })
+		if err != nil {
+			t.Fatal(err)
+		}
+		waiter.Wait()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			request, _ := http.NewRequest(http.MethodGet, "http://"+address+"/rest/system/ping", nil)
+			request.Header.Set("X-API-Key", testAPIKey)
+			response, requestErr := client.Do(request)
+			listening := requestErr == nil
+			if response != nil {
+				response.Body.Close()
+				if enabled && response.StatusCode != http.StatusOK {
+					t.Fatalf("API returned %d", response.StatusCode)
+				}
+			}
+			if listening == enabled {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("GUI enabled=%v, listening=%v", enabled, listening)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
 }
 
 func TestAssetsDir(t *testing.T) {
@@ -590,6 +655,7 @@ func TestHTTPLogin(t *testing.T) {
 	testWith := func(sendBasicAuthPrompt bool, expectedOkStatus int, expectedFailStatus int, path string) {
 		cfg := newMockedConfig()
 		cfg.GUIReturns(config.GUIConfiguration{
+			Enabled:             true,
 			User:                "üser",
 			Password:            "$2a$10$IdIZTxTg/dCNuNEGlmLynOjqg4B1FvDKuIV5e0BB3pnWVHNb8.GSq", // bcrypt of "räksmörgås" in UTF-8
 			RawAddress:          "127.0.0.1:0",
@@ -742,6 +808,7 @@ func TestHTTPLogin(t *testing.T) {
 
 		initConfig := func(password string, t *testing.T) config.Wrapper {
 			gui := config.GUIConfiguration{
+				Enabled:    true,
 				RawAddress: "127.0.0.1:0",
 				APIKey:     testAPIKey,
 				User:       "user",
@@ -842,6 +909,7 @@ func TestHtmlFormLogin(t *testing.T) {
 
 	cfg := newMockedConfig()
 	cfg.GUIReturns(config.GUIConfiguration{
+		Enabled:             true,
 		User:                "üser",
 		Password:            "$2a$10$IdIZTxTg/dCNuNEGlmLynOjqg4B1FvDKuIV5e0BB3pnWVHNb8.GSq", // bcrypt of "räksmörgås" in UTF-8
 		SendBasicAuthPrompt: false,
@@ -984,6 +1052,7 @@ func TestTokenLogin(t *testing.T) {
 
 	cfg := newMockedConfig()
 	cfg.GUIReturns(config.GUIConfiguration{
+		Enabled:             true,
 		User:                "üser",
 		Password:            "$2a$10$IdIZTxTg/dCNuNEGlmLynOjqg4B1FvDKuIV5e0BB3pnWVHNb8.GSq", // bcrypt of "räksmörgås" in UTF-8
 		APIKey:              testAPIKey,
@@ -1081,6 +1150,7 @@ func TestApiCache(t *testing.T) {
 
 	cfg := newMockedConfig()
 	cfg.GUIReturns(config.GUIConfiguration{
+		Enabled:    true,
 		RawAddress: "127.0.0.1:0",
 		APIKey:     testAPIKey,
 	})
@@ -1393,7 +1463,7 @@ func TestHostCheck(t *testing.T) {
 	// An API service bound to localhost should reject non-localhost host Headers
 
 	cfg := newMockedConfig()
-	cfg.GUIReturns(config.GUIConfiguration{RawAddress: "127.0.0.1:0"})
+	cfg.GUIReturns(config.GUIConfiguration{Enabled: true, RawAddress: "127.0.0.1:0"})
 	baseURL := startHTTP(t, cfg)
 
 	// A normal HTTP get to the localhost-bound service should succeed
@@ -1450,6 +1520,7 @@ func TestHostCheck(t *testing.T) {
 
 	cfg = newMockedConfig()
 	cfg.GUIReturns(config.GUIConfiguration{
+		Enabled:               true,
 		RawAddress:            "127.0.0.1:0",
 		InsecureSkipHostCheck: true,
 	})
@@ -1473,6 +1544,7 @@ func TestHostCheck(t *testing.T) {
 
 		cfg = newMockedConfig()
 		cfg.GUIReturns(config.GUIConfiguration{
+			Enabled:    true,
 			RawAddress: "0.0.0.0:0",
 		})
 		baseURL = startHTTP(t, cfg)
@@ -1500,6 +1572,7 @@ func TestHostCheck(t *testing.T) {
 
 	cfg = newMockedConfig()
 	cfg.GUIReturns(config.GUIConfiguration{
+		Enabled:    true,
 		RawAddress: "[::1]:0",
 	})
 	baseURL = startHTTP(t, cfg)
@@ -1785,6 +1858,7 @@ func TestConfigChanges(t *testing.T) {
 	const testAPIKey = "foobarbaz"
 	cfg := config.Configuration{
 		GUI: config.GUIConfiguration{
+			Enabled:    true,
 			RawAddress: "127.0.0.1:0",
 			RawUseTLS:  false,
 			APIKey:     testAPIKey,

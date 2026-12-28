@@ -319,6 +319,9 @@ func (s *service) helloForDevice(remoteID protocol.DeviceID) protocol.Hello {
 }
 
 func (s *service) connectionCheckEarly(remoteID protocol.DeviceID, c internalConn) error {
+	if s.cfg.Options().SyncDisabled {
+		return errDisabled
+	}
 	if s.cfg.IgnoredDevice(remoteID) {
 		return errDeviceIgnored
 	}
@@ -385,6 +388,10 @@ func (s *service) handleHellos(ctx context.Context) error {
 			continue
 		}
 		_ = c.SetDeadline(time.Time{})
+		if s.cfg.Options().SyncDisabled {
+			c.Close()
+			continue
+		}
 
 		// The Model will return an error for devices that we don't want to
 		// have a connection with for whatever reason, for example unknown devices.
@@ -469,7 +476,9 @@ func (s *service) connect(ctx context.Context) error {
 		now := time.Now()
 
 		// Attempt to dial all devices that are unconnected or can be connection-upgraded
-		s.dialDevices(ctx, now, cfg, bestDialerPriority, nextDialAt, isInitialRampup)
+		if !cfg.Options.SyncDisabled {
+			s.dialDevices(ctx, now, cfg, bestDialerPriority, nextDialAt, isInitialRampup)
+		}
 
 		var sleep time.Duration
 		if isInitialRampup {
@@ -846,8 +855,12 @@ func (s *service) CommitConfiguration(from, to config.Configuration) bool {
 	s.checkAndSignalConnectLoopOnUpdatedDevices(from, to)
 
 	s.listenersMut.Lock()
+	addresses := to.Options.ListenAddresses()
+	if to.Options.SyncDisabled {
+		addresses = nil
+	}
 	seen := make(map[string]struct{})
-	for _, addr := range to.Options.ListenAddresses() {
+	for _, addr := range addresses {
 		if addr == "" {
 			// We can get an empty address if there is an empty listener
 			// element in the config, indicating no listeners should be
@@ -905,7 +918,7 @@ func (s *service) CommitConfiguration(from, to config.Configuration) bool {
 
 func (s *service) checkAndSignalConnectLoopOnUpdatedDevices(from, to config.Configuration) {
 	oldDevices := from.DeviceMap()
-	dial := false
+	dial := from.Options.SyncDisabled != to.Options.SyncDisabled
 	s.dialNowDevicesMut.Lock()
 	for _, dev := range to.Devices {
 		if dev.Paused {
